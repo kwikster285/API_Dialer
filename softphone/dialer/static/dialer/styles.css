@@ -1,0 +1,30 @@
+body { font-family: 'Segoe UI', sans-serif; background: #f8f9fa; }
+.provider-card { cursor: pointer; transition: 0.3s; }
+.provider-card:hover { transform: translateY(-5px); box-shadow: 0 8px 20px rgba(0,0,0,0.1)!important; }
+
+.log-area {
+  height: 220px;
+  overflow-y: auto;
+  background: #1e1e1e;
+  color: #d4d4d4;
+  padding: 12px;
+  border-radius: 8px;
+  font-family: 'Courier New', monospace;
+  font-size: 0.9rem;
+}
+
+.log-entry {
+  margin-bottom: 6px;
+  padding-bottom: 4px;
+  border-bottom: 1px dashed #333;
+}
+
+.log-entry:last-child { border-bottom: none; }
+
+.log-entry .timestamp { color: #888; margin-right: 8px; font-size: 0.8rem; }
+.log-entry.success { color: #34d399; }
+.log-entry.error { color: #f87171; }
+.log-entry.info { color: #60a5fa; }
+
+#callStatus { font-size: 1.3rem; }
+.btn i { pointer-events: none; }
