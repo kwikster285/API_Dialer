@@ -29,7 +29,14 @@ class Softphone {
       card.addEventListener('click', () => this.selectProvider(card.dataset.provider));
     });
     document.getElementById('connectBtn').addEventListener('click', () => this.connect());
-    document.getElementById('callBtn').addEventListener('click', () => this.makeCall());
+    document.getElementById('callBtn').addEventListener('click', function(e){
+  e.preventDefault();
+  if(window.softphone && typeof window.softphone.makeCall === 'function'){
+    window.softphone.makeCall();
+  } else {
+    console.warn('softphone not ready');
+  }
+});
     document.getElementById('hangupBtn').addEventListener('click', () => this.hangUp());
     document.getElementById('switchProvider').addEventListener('click', () => this.switchProvider());
     document.getElementById('exportCsv').addEventListener('click', () => this.exportCSV());
