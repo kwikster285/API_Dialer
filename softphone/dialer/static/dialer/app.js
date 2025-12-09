@@ -163,24 +163,33 @@ class Softphone {
   }
 
   // ———————— MAKE CALL ————————
-  makeCall() {
-    const num = document.getElementById('dialNumber').value.trim();
-    if (!num) return;
-    this.callStart = Date.now();
-    this.updateStatus('Calling...');
+  // makeCall() {
+  //   const num = document.getElementById('dialNumber').value.trim();
+  //   console.log(num, 'AAAAAAAAAAAAAAAAAAAAAAAAAA');
+    
+  //   if (!num) return;
+  //   this.callStart = Date.now();
+  //   this.updateStatus('Calling...');
 
-    if (this.provider === 'twilio' && this.device) {
-      this.device.connect({ params: { To: num } });
-    } else if (['telnyx', 'custom'].includes(this.provider) && this.ua) {
-      const domain = this.getSIPDomain();
-      this.session = this.ua.call(`sip:${num}@${domain}`, {
-        mediaConstraints: { audio: true, video: false }
-      });
-      this.setupSessionEvents(this.session);
-    } else if (this.provider === 'vonage' && this.vonageClient) {
-      this.vonageClient.callPhoneNumber(num);
-    }
-  }
+  //   if (this.provider === 'twilio' && this.device) {
+  //     this.device.connect({ params: { To: num } });
+  //   } else if (['telnyx', 'custom'].includes(this.provider) && this.ua) {
+  //     const domain = this.getSIPDomain();
+  //     this.session = this.ua.call(`sip:${num}@${domain}`, {
+  //       mediaConstraints: { audio: true, video: false }
+  //     });
+  //     this.setupSessionEvents(this.session);
+  //   } else if (this.provider === 'vonage' && this.vonageClient) {
+  //     this.vonageClient.callPhoneNumber(num);
+  //   }
+  // }
+
+
+
+
+
+
+// #0000000000000000000000000000000000000000000000000000000000000000000000
 
   getSIPDomain() {
     if (this.provider === 'telnyx') return 'sip.telnyx.com';

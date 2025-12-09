@@ -326,8 +326,122 @@ class SignalWireSIP {
     }, 100);
   }
 
-  makeCall() {
-    const num = document.getElementById('dialNumber').value.trim();
+  // makeCall() {
+  //   const num = document.getElementById('dialNumber').value.trim();
+  //   if (!num || !this.ua) {
+  //     this.log('swRegLog', 'Please enter a phone number', 'error');
+  //     return;
+  //   }
+
+  //   if (this.session && !this.session.isEnded()) {
+  //     this.log('swRegLog', 'Already in a call', 'warning');
+  //     return;
+  //   }
+
+  //   this.callStart = Date.now();
+  //   this.updateStatus(`Calling ${num}...`);
+  //   this.log('swRegLog', `📞 Calling ${num}...`, 'info');
+
+  //   navigator.mediaDevices.getUserMedia({ audio: true, video: false })
+  //     .then(localStream => {
+  //       const callOptions = {
+  //         mediaConstraints: { audio: true, video: false },
+  //         mediaStream: localStream,
+  //         pcConfig: {
+  //           iceServers: [
+  //             { urls: 'stun:stun.l.google.com:19302' },
+  //             { urls: 'stun:stun1.l.google.com:19302' },
+  //             { urls: 'stun:stun2.l.google.com:19302' }
+  //           ],
+  //           iceCandidatePoolSize: 10,
+  //           iceTransportPolicy: 'all'
+  //         },
+  //         rtcOfferConstraints: {
+  //           offerToReceiveAudio: true,
+  //           offerToReceiveVideo: false
+  //         },
+  //         rtcAnswerConstraints: {
+  //           offerToReceiveAudio: true,
+  //           offerToReceiveVideo: false
+  //         },
+  //         eventHandlers: {
+  //           'peerconnection': (e) => this.handlePeerConnection(e),
+  //           'connecting': () => {
+  //             this.updateStatus('Connecting...');
+  //           },
+  //           'progress': () => {
+  //             this.updateStatus('Ringing...');
+  //             this.log('swRegLog', 'Ringing...', 'info');
+  //           },
+  //           'accepted': () => {
+  //             this.updateStatus('Connected');
+  //             this.log('swRegLog', '✓ Call connected', 'success');
+  //             const connectTone = document.getElementById('connectTone');
+  //             if (connectTone) connectTone.play().catch(() => {});
+  //           },
+  //           'confirmed': () => {
+  //             // Call is fully established
+  //           },
+  //           'failed': (e) => {
+  //             const cause = e.cause || 'Connection failed';
+  //             this.log('swRegLog', `✗ Call failed: ${cause}`, 'error');
+  //             this.endCall('Failed');
+  //           },
+  //           'ended': (e) => {
+  //             this.log('swRegLog', 'Call ended', 'info');
+  //             this.endCall('Ended');
+  //           }
+  //         }
+  //       };
+
+  //       try {
+  //         const domain = document.getElementById('swSipAddress').value.split('@')[1];
+  //         const sipUri = `sip:${num}@${domain}`;
+          
+  //         this.session = this.ua.call(sipUri, callOptions);
+          
+  //         if (this.session) {
+  //           this.disableCallButton();
+  //         } else {
+  //           this.log('swRegLog', '✗ Failed to initiate call', 'error');
+  //           localStream.getTracks().forEach(track => track.stop());
+  //         }
+  //       } catch (err) {
+  //         this.log('swRegLog', `✗ Call error: ${err.message}`, 'error');
+  //         this.updateStatus('Ready');
+  //         localStream.getTracks().forEach(track => track.stop());
+  //       }
+  //     })
+  //     .catch(err => {
+  //       this.log('swRegLog', '✗ Microphone access required', 'error');
+  //       alert('Please allow microphone access to make calls.');
+  //       this.updateStatus('Ready');
+  //     });
+  // }
+
+makeCall() {
+
+    // ---------- BULK CALL QUEUE LOGIC (INSIDE SAME FUNCTION) ----------
+    if (!window.bulkQueue) window.bulkQueue = [];
+    if (!window.bulkInProgress) window.bulkInProgress = false;
+
+    let raw = document.getElementById('dialNumber').value.trim();
+
+    // First time multi-number detected → create queue
+    if (!window.bulkInProgress && raw.includes(",")) {
+      window.bulkQueue = raw.split(",").map(n => n.trim()).filter(n => n);
+      window.bulkInProgress = true;
+
+      const first = window.bulkQueue.shift(); // dial 1st
+      document.getElementById('dialNumber').value = first;
+      raw = first;
+      console.log("Bulk mode ON → calling first:", first, "Queue:", window.bulkQueue);
+    }
+
+    // Now current call number:
+    const num = raw;
+    // ------------------------------------------------------------------
+
     if (!num || !this.ua) {
       this.log('swRegLog', 'Please enter a phone number', 'error');
       return;
@@ -344,6 +458,7 @@ class SignalWireSIP {
 
     navigator.mediaDevices.getUserMedia({ audio: true, video: false })
       .then(localStream => {
+
         const callOptions = {
           mediaConstraints: { audio: true, video: false },
           mediaStream: localStream,
@@ -379,17 +494,38 @@ class SignalWireSIP {
               const connectTone = document.getElementById('connectTone');
               if (connectTone) connectTone.play().catch(() => {});
             },
-            'confirmed': () => {
-              // Call is fully established
-            },
+            'confirmed': () => {},
+
+            // ------- CALL FAILED => MOVE TO NEXT NUMBER -------
             'failed': (e) => {
               const cause = e.cause || 'Connection failed';
               this.log('swRegLog', `✗ Call failed: ${cause}`, 'error');
               this.endCall('Failed');
+
+              // MOVE TO NEXT NUMBER IN QUEUE
+              if (window.bulkInProgress && window.bulkQueue.length > 0) {
+                const nextNum = window.bulkQueue.shift();
+                document.getElementById('dialNumber').value = nextNum;
+                console.log("Calling next after fail:", nextNum);
+                setTimeout(() => this.makeCall(), 800);
+              } else {
+                window.bulkInProgress = false;
+              }
             },
-            'ended': (e) => {
+
+            // ------- CALL ENDED => MOVE TO NEXT NUMBER -------
+            'ended': () => {
               this.log('swRegLog', 'Call ended', 'info');
               this.endCall('Ended');
+
+              if (window.bulkInProgress && window.bulkQueue.length > 0) {
+                const nextNum = window.bulkQueue.shift();
+                document.getElementById('dialNumber').value = nextNum;
+                console.log("Calling next:", nextNum);
+                setTimeout(() => this.makeCall(), 800);
+              } else {
+                window.bulkInProgress = false;
+              }
             }
           }
         };
@@ -397,9 +533,9 @@ class SignalWireSIP {
         try {
           const domain = document.getElementById('swSipAddress').value.split('@')[1];
           const sipUri = `sip:${num}@${domain}`;
-          
+
           this.session = this.ua.call(sipUri, callOptions);
-          
+
           if (this.session) {
             this.disableCallButton();
           } else {
@@ -417,7 +553,10 @@ class SignalWireSIP {
         alert('Please allow microphone access to make calls.');
         this.updateStatus('Ready');
       });
-  }
+}
+
+
+  // ooooooooooooooooooooooooooooooooooooo
 
   handlePeerConnection(e) {
     const pc = e.peerconnection;

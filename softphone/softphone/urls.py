@@ -17,8 +17,10 @@ Including another URLconf
 from django.contrib import admin
 from django.urls import path
 from dialer.views import home
+from dialer.api_views import trigger_call
 
 urlpatterns = [
     path('admin/', admin.site.urls),
     path('', home, name='home'),
+    path('api/agents/<str:agent_id>/call/', trigger_call, name='trigger_call'),
 ]
