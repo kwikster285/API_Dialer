@@ -1,6 +1,40 @@
 //SignalWire SIP Integration using JsSIP 
 //- Don't merge with app.js, standalone file
 //- Requires JsSIP library to be included in HTML
+window.hardResetCall = function() {
+  console.warn("🔥 HARD RESET CALL triggered");
+
+  try {
+    // 1) Stop audio tracks
+    if (window.softphone?.remoteAudio?.srcObject) {
+      window.softphone.remoteAudio.srcObject.getTracks().forEach(t => t.stop());
+      window.softphone.remoteAudio.srcObject = null;
+    }
+
+    // 2) Close AudioContexts created by campaign.js
+    if (window._audioContexts) {
+      window._audioContexts.forEach(ctx => { try { ctx.close(); } catch(e){} });
+      window._audioContexts = [];
+    }
+
+    // 3) Destroy JsSIP session fully
+    let s = window.softphone?.session;
+    if (s) {
+      try { s.terminate(); } catch(e){}
+      try { s.hangup(); } catch(e){}
+      try { s.disconnect(); } catch(e){}
+      try { s.end(); } catch(e){}
+      try { s.dispose && s.dispose(); } catch(e){}
+    }
+
+    // 4) Null the session reference
+    if (window.softphone) window.softphone.session = null;
+
+  } catch (e) {
+    console.error("HARD RESET ERROR:", e);
+  }
+};
+
 class SignalWireSIP {
   constructor() {
     this.ua = null;
@@ -653,30 +687,31 @@ makeCall() {
   }
 
   hangUp() {
-    if (this.session) {
-      this.log('swRegLog', 'Ending call...', 'info');
-      this.session.terminate();
-    }
+  if (this.session) {
+    this.log('swRegLog', 'Ending call...', 'info');
+    try { this.session.terminate(); } catch(e){}
   }
 
+  // HARD RESET state
+  window.hardResetCall();
+}
+
+
+
   endCall(status = 'Ended') {
-    const duration = this.callStart ? Math.round((Date.now() - this.callStart) / 1000) : 0;
-    this.addCallLog(status, duration);
-    this.updateStatus('Ready');
-    this.callStart = null;
-    this.enableCallButton();
-    
-    // Hide audio indicator
-    if (this.audioIndicator) {
-      this.audioIndicator.style.display = 'none';
-    }
-    
-    // Clear audio
-    if (this.remoteAudio) {
-      this.remoteAudio.pause();
-      this.remoteAudio.srcObject = null;
-    }
-  }
+  const duration = this.callStart ? Math.round((Date.now() - this.callStart) / 1000) : 0;
+  this.addCallLog(status, duration);
+  this.updateStatus('Ready');
+  this.callStart = null;
+  this.enableCallButton();
+
+  // Hide audio indicator
+  if (this.audioIndicator) this.audioIndicator.style.display = 'none';
+
+  // HARD RESET for next call
+  window.hardResetCall();
+}
+
 
   disconnect() {
     if (this.ua) {

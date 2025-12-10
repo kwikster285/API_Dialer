@@ -361,15 +361,16 @@
 <!-- 1. Bootstrap JS (required for modal) -->
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
-
-<!-- softphone libs & app -->
 <script src="{% static 'dialer/lib/jssip.min.js' %}"></script>
 <script src="{% static 'dialer/lib/twilio.min.js' %}"></script>
 <script src="{% static 'dialer/signalWire.js' %}"></script>
 <script src="{% static 'dialer/app.js' %}"></script>
+<!-- then this campaign.js -->
+<script src="{% static 'dialer/campaign.js' %}"></script>
+
 
 <!-- campaign AFTER app.js so it can use window.softphone -->
-<script src="{% static 'dialer/campaign.js' %}"></script>
+<!-- <script src="{% static 'dialer/campaign.js' %}"></script> -->
 
 </body>
 </html>
