@@ -1,0 +1,358 @@
+<!-- templates/dialer/agent_dashboard.html -->
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Agent Softphone - {{ request.user.username }}</title>
+
+  <!-- Bootstrap 5 -->
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+
+  <!-- Font Awesome -->
+  <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css" rel="stylesheet">
+
+  <!-- Custom Styles -->
+  <link href="{% static 'dialer/styles.css' %}" rel="stylesheet">
+</head>
+
+<body class="bg-light">
+  <div class="container py-4">
+
+    <!-- Header with Logout -->
+    <div class="d-flex justify-content-between align-items-center mb-4">
+      <h4 class="mb-0">Agent Dashboard</h4>
+      <div class="d-flex align-items-center">
+        <span class="me-3 text-muted">Welcome, {{ agent.user.username }}</span>
+        <a href="{% url 'logout' %}" class="btn btn-outline-danger btn-sm">
+          <i class="fas fa-sign-out-alt"></i> Logout
+        </a>
+      </div>
+    </div>
+
+    <!-- Admin Connection Status -->
+    <div class="d-flex justify-content-between align-items-center mb-4">
+      <h4><i class="fas fa-headset"></i> Agent: {{ request.user.username }}</h4>
+      <div>
+        <span id="adminStatus" class="badge bg-warning">Waiting for admin to connect...</span>
+      </div>
+    </div>
+
+    <!-- Admin Connected Indicator -->
+    <div id="adminConnectedAlert" class="alert alert-info d-none" role="alert">
+      <i class="fas fa-user-shield"></i> Admin is connected - Softphone active
+    </div>
+
+    <!-- Admin Disconnected Indicator -->
+    <div id="adminDisconnectedAlert" class="alert alert-warning" role="alert">
+      <i class="fas fa-user-slash"></i> Waiting for admin to connect...
+    </div>
+
+    <!-- Softphone Container -->
+    <div id="softphoneContainer" class="opacity-50">
+      <div class="row">
+
+        <!-- SignalWire SIP Registration (Hidden) -->
+        <div class="col-12 d-none">
+          <div id="signalwireSection" class="mb-3">
+            <div class="card">
+              <div class="card-body">
+                <h6>SignalWire SIP Registration</h6>
+                <div class="row g-2">
+                  <div class="col-md-4">
+                    <input type="text" id="swUsername" class="form-control form-control-sm" placeholder="SIP Username">
+                  </div>
+                  <div class="col-md-4">
+                    <input type="password" id="swPassword" class="form-control form-control-sm"
+                      placeholder="SIP Password">
+                  </div>
+                  <div class="col-md-4">
+                    <input type="text" id="swSipAddress" class="form-control form-control-sm" placeholder="SIP Address">
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Dialer Section -->
+        <div class="col-lg-8">
+
+          <!-- Dialer Card -->
+          <div class="card shadow-sm mb-3">
+            <div class="card-body">
+
+              <div class="d-flex justify-content-between align-items-center mb-3">
+                <h4 class="mb-0">Agent Softphone</h4>
+                <div id="connectionStatus" class="badge bg-secondary">Disconnected</div>
+              </div>
+
+              <div class="input-group input-group-lg mb-3">
+                <input type="text" id="dialNumber" class="form-control" placeholder="+1234567890" disabled>
+                <button id="callBtn" class="btn btn-success" disabled>
+                  <i class="fas fa-phone"></i>
+                </button>
+              </div>
+
+              <div class="d-flex gap-2 mb-3">
+                <button id="hangupBtn" class="btn btn-danger" disabled>
+                  <i class="fas fa-phone-slash"></i> Hang Up
+                </button>
+              </div>
+
+              <div id="callStatus" class="fw-bold text-center fs-5">Waiting for admin...</div>
+
+            </div>
+          </div>
+
+          <!-- Call History -->
+          <div class="card shadow-sm">
+            <div class="card-header d-flex justify-content-between align-items-center">
+              <h6 class="mb-0">Call History</h6>
+              <button id="exportCsv" class="btn btn-sm btn-outline-primary">Export CSV</button>
+            </div>
+
+            <div class="card-body p-0">
+              <table class="table table-sm mb-0">
+                <thead class="table-light">
+                  <tr>
+                    <th>Time</th>
+                    <th>From</th>
+                    <th>To</th>
+                    <th>Status</th>
+                    <th>Duration</th>
+                  </tr>
+                </thead>
+                <tbody id="callLogTable"></tbody>
+              </table>
+            </div>
+          </div>
+
+        </div>
+
+        <!-- Right Section -->
+        <div class="col-lg-4">
+
+          <!-- Connection Status -->
+          <div class="card shadow-sm mb-3">
+            <div class="card-header">
+              <h6 class="mb-0">Connection Status</h6>
+            </div>
+            <div class="card-body">
+              <p><strong>Agent:</strong> {{ request.user.username }}</p>
+              <p><strong>Extension:</strong> {{ agent.extension }}</p>
+              <p><strong>Status:</strong> <span id="connStatus" class="badge bg-secondary">Disconnected</span></p>
+            </div>
+          </div>
+
+          <!-- Log Panel -->
+          <div class="card shadow-sm">
+            <div class="card-header d-flex justify-content-between align-items-center">
+              <h6 class="mb-0">Connection & Call Log</h6>
+              <button id="clearDialerLog" class="btn btn-sm btn-outline-secondary">Clear</button>
+            </div>
+            <div class="card-body p-0">
+              <div id="dialerLog" class="log-area"></div>
+            </div>
+          </div>
+
+        </div>
+
+      </div>
+    </div>
+
+  </div>
+
+  <!-- Incoming Call Modal -->
+  <div class="modal fade" id="incomingCallModal" tabindex="-1" aria-hidden="true" data-bs-backdrop="static"
+    data-bs-keyboard="false">
+    <div class="modal-dialog modal-dialog-centered">
+      <div class="modal-content text-center shadow-lg border-0">
+        <div class="modal-body p-4">
+          <div class="mb-3">
+            <div class="spinner-grow text-success" role="status" style="width: 3rem; height: 3rem;">
+              <span class="visually-hidden">Ringing...</span>
+            </div>
+          </div>
+          <h4 class="modal-title mb-2">Incoming Call</h4>
+          <p class="text-muted fs-5" id="incomingCallerId">Unknown</p>
+          <div class="d-flex justify-content-center gap-3 mt-4">
+            <button type="button" class="btn btn-danger btn-lg rounded-circle p-3" id="rejectCallBtn" title="Decline">
+              <i class="fas fa-phone-slash fa-lg"></i>
+            </button>
+            <button type="button" class="btn btn-success btn-lg rounded-circle p-3 w-auto px-4" id="acceptCallBtn"
+              title="Accept">
+              <i class="fas fa-phone fa-lg"></i> Accept
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Audio -->
+  <audio id="remoteAudio" autoplay playsinline></audio>
+  <audio id="ringtone" src="https://cdn.jsdelivr.net/gh/mckaywrigley/ringtone@master/ring.mp3" preload="auto"></audio>
+  <audio id="connectTone" src="https://cdn.jsdelivr.net/gh/mckaywrigley/ringtone@master/connect.mp3"
+    preload="auto"></audio>
+
+  <!-- Scripts -->
+  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+  <script src="{% static 'dialer/lib/jssip.min.js' %}"></script>
+  <script src="{% static 'dialer/signalWire.js' %}"></script>
+  <script src="{% static 'dialer/app.js' %}"></script>
+
+  <script>
+    // ======= AGENT: Use real SignalWire softphone (same as admin) =======
+    document.addEventListener('DOMContentLoaded', function () {
+      console.log('=== AGENT DASHBOARD INITIALIZATION START ===');
+
+      // 1) Instantiate real SignalWire SIP softphone (same class used by admin)
+      if (!window.SignalWireSIP) {
+        console.error('SignalWireSIP class not loaded - check that signalWire.js is included.');
+        return;
+      }
+
+      // Create instance and expose on window (so admin logic same)
+      window.softphone = new SignalWireSIP();
+      console.log('Agent softphone instance created:', window.softphone);
+
+      // Helper: enable/disable UI
+      function enableSoftphoneUI() {
+        const container = document.getElementById('softphoneContainer');
+        const dialNumber = document.getElementById('dialNumber');
+        const callBtn = document.getElementById('callBtn');
+        const hangupBtn = document.getElementById('hangupBtn');
+        if (container) container.classList.remove('opacity-50');
+        if (dialNumber) dialNumber.disabled = false;
+        if (callBtn) callBtn.disabled = false;
+        if (hangupBtn) hangupBtn.disabled = true;
+        const cs = document.getElementById('callStatus'); if (cs) cs.textContent = 'Ready';
+      }
+
+      function disableSoftphoneUI() {
+        const container = document.getElementById('softphoneContainer');
+        const dialNumber = document.getElementById('dialNumber');
+        const callBtn = document.getElementById('callBtn');
+        const hangupBtn = document.getElementById('hangupBtn');
+        if (container) container.classList.add('opacity-50');
+        if (dialNumber) dialNumber.disabled = true;
+        if (callBtn) callBtn.disabled = true;
+        if (hangupBtn) hangupBtn.disabled = true;
+        const cs = document.getElementById('callStatus'); if (cs) cs.textContent = 'Waiting for admin...';
+      }
+
+      // Initially disabled (agent waits for admin)
+      disableSoftphoneUI();
+
+      // 2) Wire up the WebSocket to receive admin events
+      const wsProtocol = window.location.protocol === 'https:' ? 'wss' : 'ws';
+      const wsUrl = `${wsProtocol}://${window.location.host}/ws/agents/`;
+      const socket = new WebSocket(wsUrl);
+
+      // agent credentials from Django template variables (ensure these are rendered)
+      const agentSipUser = "{{ agent.sip_username }}";
+      const agentSipPass = "{{ agent.sip_password }}";
+      const agentSipDomain = "{{ agent.sip_domain }}"; // e.g. soft-phone@space.sip.signalwire.com
+
+      socket.onopen = () => {
+        console.log('Agent WS connected to:', wsUrl);
+        // register agent on WS if server expects it
+        socket.send(JSON.stringify({ type: 'agent_connect', user: "{{ request.user.username }}" }));
+      };
+
+      socket.onmessage = (e) => {
+        try {
+          const data = JSON.parse(e.data);
+          console.log('Agent WS received message:', data);
+
+          if (data.type === 'admin_connected') {
+            // enable UI
+            enableSoftphoneUI();
+
+            // Auto-fill SIP credential fields (if present) and auto connect
+            setTimeout(() => {
+              const u = document.getElementById('swUsername');
+              const p = document.getElementById('swPassword');
+              const s = document.getElementById('swSipAddress');
+
+              if (u) u.value = agentSipUser || u.value;
+              if (p) p.value = agentSipPass || p.value;
+              if (s) s.value = agentSipDomain || s.value;
+
+              // call the same engine's connect function
+              if (window.softphone && typeof window.softphone.connect === 'function') {
+                console.log('Agent auto-connecting to SIP...');
+                window.softphone.connect();
+              } else {
+                console.error('softphone.connect not available');
+              }
+            }, 600);
+          }
+
+          else if (data.type === 'admin_disconnected') {
+            // disable UI and disconnect agent softphone
+            disableSoftphoneUI();
+            if (window.softphone && typeof window.softphone.disconnect === 'function') {
+              window.softphone.disconnect();
+            }
+          }
+
+          // OPTIONAL: server may send transfer/incoming instructions
+          else if (data.type === 'incoming_transfer' && data.from && data.call_id) {
+            // server indicates an inbound transfer for this agent
+            console.log('Incoming transfer for agent. call_id:', data.call_id, 'from:', data.from);
+            // We rely on JsSIP UA to emit newRTCSession -> SignalWireSIP handles it and will show incoming
+            // If you want to auto-answer (be careful), implement here:
+            // if (window.softphone && window.softphone.session && window.softphone.session.direction === 'incoming') { window.softphone.session.answer(...); }
+          }
+        } catch (err) {
+          console.error('Error parsing WS message:', err);
+        }
+      };
+
+      socket.onclose = () => {
+        console.log('Agent WS closed');
+        disableSoftphoneUI();
+      };
+
+      socket.onerror = (err) => {
+        console.error('Agent WS error', err);
+      };
+
+      // 3) Hook call button -> use engine's makeCall()
+      const callBtn = document.getElementById('callBtn');
+      const hangupBtn = document.getElementById('hangupBtn');
+      const dialNumber = document.getElementById('dialNumber');
+
+      if (callBtn) {
+        callBtn.addEventListener('click', () => {
+          const number = (dialNumber && dialNumber.value) ? dialNumber.value.trim() : null;
+          if (!number) { alert('Enter destination number'); return; }
+          if (!window.softphone || typeof window.softphone.makeCall !== 'function') {
+            alert('Softphone not ready');
+            return;
+          }
+
+          // SignalWireSIP's makeCall() reads the DOM dialNumber by default.
+          // But call it to initiate the VoIP call.
+          console.log('Agent attempting to call:', number);
+          window.softphone.makeCall();
+        });
+      }
+
+      if (hangupBtn) {
+        hangupBtn.addEventListener('click', () => {
+          if (window.softphone && typeof window.softphone.hangUp === 'function') {
+            window.softphone.hangUp();
+          }
+        });
+      }
+    });
+  </script>
+
+</body>
+
+</html>

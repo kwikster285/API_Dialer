@@ -1,58 +1,6 @@
-// ======= Control WebSocket (must be top-level, before Softphone instance) =======
-const agentId = 'agent1';  // Match this with the agent id you will call via API
-const wsScheme = window.location.protocol === 'https:' ? 'wss' : 'ws';
-const wsUrl = `${wsScheme}://${window.location.host}/ws/call-control/${agentId}/`;
-
-let controlSocket = null;
-
-function initControlSocket() {
-  if (controlSocket && (controlSocket.readyState === 0 || controlSocket.readyState === 1)) return;
-  controlSocket = new WebSocket(wsUrl);
-
-  controlSocket.onopen = () => {
-    console.log('Call-control WebSocket connected', controlSocket);
-  };
-
-  controlSocket.onmessage = (event) => {
-    try {
-      const data = JSON.parse(event.data);
-      console.log('Control message:', data);
-
-      if (data.action === 'make_call' && data.to) {
-        // ensure startCall function is available globally
-        if (typeof startCall === 'function') {
-          startCall(data.to);
-        } else {
-          console.error('startCall() not defined');
-        }
-      }
-    } catch (e) {
-      console.error('Invalid control message', e);
-    }
-  };
-
-  controlSocket.onclose = () => {
-    console.log('Call-control WebSocket closed, reconnecting in 3s...');
-    controlSocket = null;
-    setTimeout(initControlSocket, 3000);
-  };
-
-  controlSocket.onerror = (err) => {
-    console.error('Call-control WebSocket error', err);
-  };
-}
-
-// init after DOM ready to be safe
-if (document.readyState === 'loading') {
-  document.addEventListener('DOMContentLoaded', initControlSocket);
-} else {
-  initControlSocket();
-}
-
-
-// Page load par call karo
-initControlSocket();
-
+//Main application logic for other providers: Twilio, Telnyx, Vonage, Custom SIP
+//-Don't merge with signalWire.js
+//-Requires Twilio and JsSIP libraries to be included in HTML
 class Softphone {
   constructor() {
     this.provider = null;
@@ -81,7 +29,14 @@ class Softphone {
       card.addEventListener('click', () => this.selectProvider(card.dataset.provider));
     });
     document.getElementById('connectBtn').addEventListener('click', () => this.connect());
-    document.getElementById('callBtn').addEventListener('click', () => this.makeCall());
+    document.getElementById('callBtn').addEventListener('click', function(e){
+  e.preventDefault();
+  if(window.softphone && typeof window.softphone.makeCall === 'function'){
+    window.softphone.makeCall();
+  } else {
+    console.warn('softphone not ready');
+  }
+});
     document.getElementById('hangupBtn').addEventListener('click', () => this.hangUp());
     document.getElementById('switchProvider').addEventListener('click', () => this.switchProvider());
     document.getElementById('exportCsv').addEventListener('click', () => this.exportCSV());
@@ -215,24 +170,33 @@ class Softphone {
   }
 
   // ———————— MAKE CALL ————————
-  makeCall() {
-    const num = document.getElementById('dialNumber').value.trim();
-    if (!num) return;
-    this.callStart = Date.now();
-    this.updateStatus('Calling...');
+  // makeCall() {
+  //   const num = document.getElementById('dialNumber').value.trim();
+  //   console.log(num, 'AAAAAAAAAAAAAAAAAAAAAAAAAA');
+    
+  //   if (!num) return;
+  //   this.callStart = Date.now();
+  //   this.updateStatus('Calling...');
 
-    if (this.provider === 'twilio' && this.device) {
-      this.device.connect({ params: { To: num } });
-    } else if (['telnyx', 'custom'].includes(this.provider) && this.ua) {
-      const domain = this.getSIPDomain();
-      this.session = this.ua.call(`sip:${num}@${domain}`, {
-        mediaConstraints: { audio: true, video: false }
-      });
-      this.setupSessionEvents(this.session);
-    } else if (this.provider === 'vonage' && this.vonageClient) {
-      this.vonageClient.callPhoneNumber(num);
-    }
-  }
+  //   if (this.provider === 'twilio' && this.device) {
+  //     this.device.connect({ params: { To: num } });
+  //   } else if (['telnyx', 'custom'].includes(this.provider) && this.ua) {
+  //     const domain = this.getSIPDomain();
+  //     this.session = this.ua.call(`sip:${num}@${domain}`, {
+  //       mediaConstraints: { audio: true, video: false }
+  //     });
+  //     this.setupSessionEvents(this.session);
+  //   } else if (this.provider === 'vonage' && this.vonageClient) {
+  //     this.vonageClient.callPhoneNumber(num);
+  //   }
+  // }
+
+
+
+
+
+
+// #0000000000000000000000000000000000000000000000000000000000000000000000
 
   getSIPDomain() {
     if (this.provider === 'telnyx') return 'sip.telnyx.com';

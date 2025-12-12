@@ -22,7 +22,7 @@ STATICFILES_DIRS = [
 ]
 
 STATIC_ROOT = BASE_DIR / 'staticfiles'
-STATICFILES_STORAGE = 'whitenoise.storage.CompressedManifestStaticFilesStorage'
+STATICFILES_STORAGE = 'django.contrib.staticfiles.storage.StaticFilesStorage'
 
 
 # Quick-start development settings - unsuitable for production
@@ -34,9 +34,12 @@ SECRET_KEY = "django-insecure-2-pug^!tcgc7h)xk0lv62$_4=4g+7*w$)5^)r41!e!m!p)c1a0
 # SECURITY WARNING: don't run with debug turned on in production!
 DEBUG = True
 
-ALLOWED_HOSTS = []
-
-
+ALLOWED_HOSTS = [
+    "localhost",
+    "127.0.0.1",
+    "transmeridionally-monologic-wynona.ngrok-free.dev",
+    ".ngrok-free.dev",  # allows any ngrok dynamic domain
+]
 # Application definition
 
 INSTALLED_APPS = [
@@ -60,7 +63,6 @@ MIDDLEWARE = [
     "django.contrib.auth.middleware.AuthenticationMiddleware",
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
-    'django.middleware.security.SecurityMiddleware',
     'whitenoise.middleware.WhiteNoiseMiddleware',
 ]
 

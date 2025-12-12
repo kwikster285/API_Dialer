@@ -1,7 +1,7 @@
 //SignalWire SIP Integration using JsSIP 
 //- Don't merge with app.js, standalone file
 //- Requires JsSIP library to be included in HTML
-window.hardResetCall = function() {
+window.hardResetCall = function () {
   console.warn("🔥 HARD RESET CALL triggered");
 
   try {
@@ -13,18 +13,18 @@ window.hardResetCall = function() {
 
     // 2) Close AudioContexts created by campaign.js
     if (window._audioContexts) {
-      window._audioContexts.forEach(ctx => { try { ctx.close(); } catch(e){} });
+      window._audioContexts.forEach(ctx => { try { ctx.close(); } catch (e) { } });
       window._audioContexts = [];
     }
 
     // 3) Destroy JsSIP session fully
     let s = window.softphone?.session;
     if (s) {
-      try { s.terminate(); } catch(e){}
-      try { s.hangup(); } catch(e){}
-      try { s.disconnect(); } catch(e){}
-      try { s.end(); } catch(e){}
-      try { s.dispose && s.dispose(); } catch(e){}
+      try { s.terminate(); } catch (e) { }
+      try { s.hangup(); } catch (e) { }
+      try { s.disconnect(); } catch (e) { }
+      try { s.end(); } catch (e) { }
+      try { s.dispose && s.dispose(); } catch (e) { }
     }
 
     // 4) Null the session reference
@@ -49,6 +49,7 @@ class SignalWireSIP {
     this.init();
   }
 
+
   init() {
     this.setupAudio();
     this.bindUI();
@@ -66,7 +67,7 @@ class SignalWireSIP {
       this.remoteAudio.volume = 1.0;
       this.remoteAudio.playsInline = true;
       this.remoteAudio.style.cssText = 'display: block; width: 100%; max-width: 400px; margin: 10px auto;';
-      
+
       const dialerScreen = document.getElementById('dialerScreen');
       const callStatusDiv = document.getElementById('callStatus');
       if (callStatusDiv && dialerScreen) {
@@ -74,10 +75,10 @@ class SignalWireSIP {
       } else {
         document.body.appendChild(this.remoteAudio);
       }
-      
+
       this.log('swRegLog', '✓ Audio player ready', 'success');
     }
-    
+
     // Create audio indicator
     this.createAudioIndicator();
   }
@@ -111,24 +112,24 @@ class SignalWireSIP {
     document.querySelectorAll('[data-provider="signalwire"]').forEach(el => {
       el.addEventListener('click', () => this.showConfigForm());
     });
-    
+
     // Connect button
     const connectBtn = document.getElementById('swConnectBtn');
     if (connectBtn) connectBtn.addEventListener('click', () => this.connect());
-    
+
     // Call & Hangup
     const callBtn = document.getElementById('callBtn');
     if (callBtn) callBtn.addEventListener('click', () => this.makeCall());
-    
+
     const hangupBtn = document.getElementById('hangupBtn');
     if (hangupBtn) hangupBtn.addEventListener('click', () => this.hangUp());
-    
+
     // Switch provider
     const switchBtn = document.getElementById('switchProvider');
     if (switchBtn) switchBtn.addEventListener('click', () => {
       this.disconnect();
       this.showScreen('providerScreen');
-    });    
+    });
     //Providers button
     const providersBtn = document.getElementById('swProviders');
     if (providersBtn) providersBtn.addEventListener('click', () => {
@@ -143,13 +144,13 @@ class SignalWireSIP {
   addMicTestButton() {
     const dialerScreen = document.getElementById('dialerScreen');
     if (!dialerScreen || document.getElementById('testMicBtn')) return;
-    
+
     const testBtn = document.createElement('button');
     testBtn.id = 'testMicBtn';
     testBtn.className = 'btn btn-info btn-sm mt-2';
     testBtn.innerHTML = '🎤 Test Microphone';
     testBtn.onclick = () => this.testMicrophone();
-    
+
     const callStatus = document.getElementById('callStatus');
     if (callStatus) {
       callStatus.parentNode.insertBefore(testBtn, callStatus.nextSibling);
@@ -158,18 +159,18 @@ class SignalWireSIP {
 
   async testMicrophone() {
     this.log('swRegLog', 'Testing microphone...', 'info');
-    
+
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
       const audioTracks = stream.getAudioTracks();
-      
+
       this.log('swRegLog', `✓ Microphone working: ${audioTracks[0].label}`, 'success');
       alert('✓ Microphone is working!\n\nDevice: ' + audioTracks[0].label);
-      
+
       stream.getTracks().forEach(track => track.stop());
     } catch (err) {
       this.log('swRegLog', `✗ Microphone error: ${err.name}`, 'error');
-      
+
       let helpText = '';
       if (err.name === 'NotAllowedError') {
         helpText = 'Please allow microphone access in your browser settings';
@@ -178,7 +179,7 @@ class SignalWireSIP {
       } else if (err.name === 'NotReadableError') {
         helpText = 'Microphone is being used by another app';
       }
-      
+
       alert('✗ Microphone Test Failed!\n\n' + helpText);
     }
   }
@@ -212,7 +213,7 @@ class SignalWireSIP {
     }
 
     const socket = new JsSIP.WebSocketInterface(wsUrl);
-    
+
     const config = {
       sockets: [socket],
       uri: `sip:${username}@${domain}`,
@@ -242,7 +243,7 @@ class SignalWireSIP {
         this.log('swRegLog', '✓ Connected to SignalWire', 'success');
         this.reconnectAttempts = 0;
       });
-      
+
       this.ua.on('disconnected', () => {
         this.log('swRegLog', '⚠ Connection lost', 'warning');
         this.updateConnBadge('Disconnected', 'bg-warning');
@@ -256,17 +257,17 @@ class SignalWireSIP {
         this.showScreen('dialerScreen');
         this.enableCallButton();
       });
-      
+
       this.ua.on('unregistered', () => {
         this.log('swRegLog', 'Session expired', 'warning');
         this.handleSessionExpired();
       });
-      
+
       this.ua.on('registrationFailed', e => {
         this.log('swRegLog', `✗ Registration failed: ${e.cause || 'Check credentials'}`, 'error');
         this.updateConnBadge('Failed', 'bg-danger');
       });
-      
+
       this.ua.on('newRTCSession', e => {
         if (this.session && !this.session.isEnded()) {
           e.session.terminate();
@@ -275,11 +276,30 @@ class SignalWireSIP {
 
         this.session = e.session;
         this.log('swRegLog', `${this.session.direction === 'incoming' ? 'Incoming' : 'Outgoing'} call`, 'info');
-        
+
         this.setupSessionEvents(this.session);
-        
+
         if (this.session.direction === 'incoming') {
-          this.handleIncomingCall(this.session);
+          // Auto-answer if agent UI is enabled (only if admin connected)
+          if (document.getElementById('adminStatus')?.textContent?.includes('Active') ||
+            document.getElementById('adminConnectedAlert')?.classList.contains('d-block') ||
+            !document.getElementById('adminConnectedAlert')?.classList.contains('d-none')) {
+
+            this.log('swRegLog', 'Auto-answering incoming transfer...', 'info');
+            navigator.mediaDevices.getUserMedia({ audio: true })
+              .then(localStream => {
+                this.session.answer({
+                  mediaConstraints: { audio: true, video: false },
+                  mediaStream: localStream
+                });
+              }).catch(err => {
+                console.warn('Auto-answer failed - mic denied or error', err);
+                this.handleIncomingCall(this.session);
+              });
+          } else {
+            // normal incoming prompt
+            this.handleIncomingCall(this.session);
+          }
         }
       });
 
@@ -293,7 +313,7 @@ class SignalWireSIP {
     if (this.reconnectAttempts < this.maxReconnectAttempts) {
       this.reconnectAttempts++;
       this.log('swRegLog', `Reconnecting... (Attempt ${this.reconnectAttempts}/${this.maxReconnectAttempts})`, 'info');
-      
+
       setTimeout(() => {
         if (this.ua) {
           this.ua.start();
@@ -309,7 +329,7 @@ class SignalWireSIP {
   handleSessionExpired() {
     this.log('swRegLog', '⚠ Session expired - Reconnecting...', 'warning');
     alert('Your session has expired. Reconnecting to SignalWire...');
-    
+
     if (this.ua) {
       this.ua.register();
     }
@@ -318,18 +338,18 @@ class SignalWireSIP {
   handleIncomingCall(session) {
     const from = session.remote_identity.uri.user || 'Unknown';
     this.log('swRegLog', `📞 Incoming call from ${from}`, 'info');
-    
+
     const ringtone = document.getElementById('ringtone');
     if (ringtone) ringtone.play();
 
     this.updateStatus(`Incoming call from ${from}...`);
-    
+
     setTimeout(() => {
       if (ringtone) ringtone.pause();
-      
+
       if (confirm(`Incoming call from ${from}. Answer?`)) {
         this.callStart = Date.now();
-        
+
         navigator.mediaDevices.getUserMedia({ audio: true, video: false })
           .then(localStream => {
             session.answer({
@@ -343,7 +363,7 @@ class SignalWireSIP {
                 iceCandidatePoolSize: 10
               }
             });
-            
+
             this.log('swRegLog', '✓ Call answered', 'success');
           })
           .catch(err => {
@@ -351,7 +371,7 @@ class SignalWireSIP {
             alert('Microphone access denied. Cannot answer call.');
             session.terminate();
           });
-        
+
       } else {
         session.terminate();
         this.log('swRegLog', 'Call declined', 'info');
@@ -431,9 +451,9 @@ class SignalWireSIP {
   //       try {
   //         const domain = document.getElementById('swSipAddress').value.split('@')[1];
   //         const sipUri = `sip:${num}@${domain}`;
-          
+
   //         this.session = this.ua.call(sipUri, callOptions);
-          
+
   //         if (this.session) {
   //           this.disableCallButton();
   //         } else {
@@ -453,7 +473,7 @@ class SignalWireSIP {
   //     });
   // }
 
-makeCall() {
+  makeCall() {
 
     // ---------- BULK CALL QUEUE LOGIC (INSIDE SAME FUNCTION) ----------
     if (!window.bulkQueue) window.bulkQueue = [];
@@ -526,9 +546,9 @@ makeCall() {
               this.updateStatus('Connected');
               this.log('swRegLog', '✓ Call connected', 'success');
               const connectTone = document.getElementById('connectTone');
-              if (connectTone) connectTone.play().catch(() => {});
+              if (connectTone) connectTone.play().catch(() => { });
             },
-            'confirmed': () => {},
+            'confirmed': () => { },
 
             // ------- CALL FAILED => MOVE TO NEXT NUMBER -------
             'failed': (e) => {
@@ -587,7 +607,7 @@ makeCall() {
         alert('Please allow microphone access to make calls.');
         this.updateStatus('Ready');
       });
-}
+  }
 
 
   // ooooooooooooooooooooooooooooooooooooo
@@ -601,31 +621,31 @@ makeCall() {
     // Monitor ICE connection state
     pc.oniceconnectionstatechange = () => {
       const state = pc.iceConnectionState;
-      
+
       if (state === 'connected' || state === 'completed') {
         // Media path established successfully
       } else if (state === 'failed') {
         this.log('swRegLog', '✗ Connection failed - Check network', 'error');
       }
     };
-    
+
     // Handle incoming remote audio tracks
     pc.ontrack = (event) => {
       if (event.track.kind === 'audio' && event.streams && event.streams[0]) {
         const stream = event.streams[0];
         this.log('swRegLog', '✓ Audio stream received', 'success');
-        
+
         if (this.remoteAudio) {
           // Clear old stream
           if (this.remoteAudio.srcObject) {
             this.remoteAudio.srcObject.getTracks().forEach(t => t.stop());
           }
-          
+
           // Attach new stream
           this.remoteAudio.srcObject = stream;
           this.remoteAudio.muted = false;
           this.remoteAudio.volume = 1.0;
-          
+
           // Try to play
           setTimeout(() => {
             this.remoteAudio.play()
@@ -657,29 +677,29 @@ makeCall() {
     sess.on('connecting', () => {
       this.updateStatus('Connecting...');
     });
-    
+
     sess.on('progress', () => {
       this.updateStatus('Ringing...');
       this.log('swRegLog', 'Ringing...', 'info');
     });
-    
+
     sess.on('accepted', () => {
       this.updateStatus('Connected');
       this.log('swRegLog', '✓ Call connected', 'success');
       const connectTone = document.getElementById('connectTone');
-      if (connectTone) connectTone.play().catch(() => {});
+      if (connectTone) connectTone.play().catch(() => { });
     });
-    
+
     sess.on('confirmed', () => {
       // Call fully established
     });
-    
+
     sess.on('failed', (e) => {
       const cause = e.cause || 'Connection failed';
       this.log('swRegLog', `✗ Call failed: ${cause}`, 'error');
       this.endCall('Failed');
     });
-    
+
     sess.on('ended', (e) => {
       this.log('swRegLog', 'Call ended', 'info');
       this.endCall('Ended');
@@ -687,30 +707,30 @@ makeCall() {
   }
 
   hangUp() {
-  if (this.session) {
-    this.log('swRegLog', 'Ending call...', 'info');
-    try { this.session.terminate(); } catch(e){}
-  }
+    if (this.session) {
+      this.log('swRegLog', 'Ending call...', 'info');
+      try { this.session.terminate(); } catch (e) { }
+    }
 
-  // HARD RESET state
-  window.hardResetCall();
-}
+    // HARD RESET state
+    window.hardResetCall();
+  }
 
 
 
   endCall(status = 'Ended') {
-  const duration = this.callStart ? Math.round((Date.now() - this.callStart) / 1000) : 0;
-  this.addCallLog(status, duration);
-  this.updateStatus('Ready');
-  this.callStart = null;
-  this.enableCallButton();
+    const duration = this.callStart ? Math.round((Date.now() - this.callStart) / 1000) : 0;
+    this.addCallLog(status, duration);
+    this.updateStatus('Ready');
+    this.callStart = null;
+    this.enableCallButton();
 
-  // Hide audio indicator
-  if (this.audioIndicator) this.audioIndicator.style.display = 'none';
+    // Hide audio indicator
+    if (this.audioIndicator) this.audioIndicator.style.display = 'none';
 
-  // HARD RESET for next call
-  window.hardResetCall();
-}
+    // HARD RESET for next call
+    window.hardResetCall();
+  }
 
 
   disconnect() {
@@ -718,7 +738,7 @@ makeCall() {
       this.ua.stop();
       this.ua = null;
     }
-    if(this.session){
+    if (this.session) {
       this.session = null;
       this.updateConnBadge('Disconnected', 'bg-secondary');
       this.log('swRegLog', 'Disconnected', 'info');
@@ -750,7 +770,7 @@ makeCall() {
     this.logs.push({ time: new Date().toLocaleString(), from: 'You', to, status, duration });
   }
 
-  updateStatus(txt) { 
+  updateStatus(txt) {
     const el = document.getElementById('callStatus');
     if (el) el.textContent = txt;
   }
@@ -769,24 +789,24 @@ makeCall() {
     const area2 = document.getElementById('regLog')
     const dailerArea = document.getElementById('dialerLog');
     if (!area) return;
-    
+
     const colorMap = {
       'info': 'primary',
       'success': 'success',
       'error': 'danger',
       'warning': 'warning'
     };
-    
+
     const div = document.createElement('div');
     div.innerHTML = `<small>[${new Date().toLocaleTimeString()}]</small> <span class="text-${colorMap[type] || 'info'}">${msg}</span>`;
     area.appendChild(div);
     area.scrollTop = area.scrollHeight;
     //console.log(area);
-    if(area2){
+    if (area2) {
       area2.appendChild(div.cloneNode(true));
       area2.scrollTop = area2.scrollHeight;
     }
-    if(dailerArea){
+    if (dailerArea) {
       dailerArea.appendChild(div.cloneNode(true));
       dailerArea.scrollTop = dailerArea.scrollHeight;
     }
@@ -802,5 +822,6 @@ makeCall() {
   }
 }
 
-//Initialize
+// Initialize and export
+window.SignalWireSIP = SignalWireSIP;
 new SignalWireSIP();

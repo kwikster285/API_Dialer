@@ -22,6 +22,25 @@
 <body class="bg-light">
 <div class="container py-4">
 
+  <!-- Header with Logout -->
+  <div class="d-flex justify-content-between align-items-center mb-4">
+    <h4 class="mb-0">Admin Dashboard</h4>
+    <div class="d-flex align-items-center">
+      <div class="me-3">
+        <button onclick="testAdminConnection()" class="btn btn-outline-success btn-sm me-2">
+          <i class="fas fa-play"></i> Test Connect
+        </button>
+        <button onclick="testAdminDisconnection()" class="btn btn-outline-warning btn-sm">
+          <i class="fas fa-stop"></i> Test Disconnect
+        </button>
+      </div>
+      <span class="me-3 text-muted">Welcome, {{ user.username }}</span>
+      <a href="{% url 'logout' %}" class="btn btn-outline-danger btn-sm">
+        <i class="fas fa-sign-out-alt"></i> Logout
+      </a>
+    </div>
+  </div>
+
   <!-- Provider Selection -->
   <div id="providerScreen" class="text-center">
     <h1 class="mb-4">Select VoIP Provider</h1>
@@ -232,9 +251,15 @@
 
           <div class="d-flex justify-content-between align-items-center mb-3">
             <h4 class="mb-0">Dialer</h4>
-            <button id="campaignBtn" class="btn btn-primary btn-sm">
-              <i class="fas fa-upload"></i> Campaign
-            </button>
+            <div>
+              <button id="campaignBtn" class="btn btn-primary btn-sm me-2">
+                <i class="fas fa-upload"></i> Campaign
+              </button>
+              <button id="agentsBtn" class="btn btn-info btn-sm me-2">
+                <i class="fas fa-users"></i> Agents
+              </button>
+              <button class="btn btn-warning btn-sm" onclick="showAMD()">AMD Settings</button>
+            </div>
           </div>
 
           <div class="input-group input-group-lg mb-3">
@@ -312,38 +337,105 @@
 </div>
 
 <!-- Campaign Modal (Place this near bottom of HTML, OUTSIDE dialerScreen) -->
-<div class="modal fade" id="campaignModal" tabindex="-1" aria-labelledby="campaignModalLabel" aria-hidden="true">
-  <div class="modal-dialog modal-lg">
+  <div class="modal fade" id="campaignModal" tabindex="-1" aria-labelledby="campaignModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-lg">
+      <div class="modal-content">
+        
+        <div class="modal-header">
+          <h5 class="modal-title" id="campaignModalLabel">Campaign — Upload Excel Contacts (.xlsx)</h5>
+          <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+        </div>
+
+        <div class="modal-body">
+
+          <div class="mb-3">
+            <label class="form-label">Upload Excel File (.xlsx)</label>
+            <input id="campaignFile" class="form-control" type="file" accept=".xlsx">
+          </div>
+
+          <div class="mb-3 d-flex gap-2">
+            <button id="parseCampaign" class="btn btn-outline-primary">Parse & Preview</button>
+            <button id="clearCampaignList" class="btn btn-outline-secondary">Clear</button>
+          </div>
+
+          <div>
+            <label class="form-label">Preview Contacts</label>
+            <div style="max-height:240px; overflow:auto; border:1px solid #eee; padding:8px;">
+              <ul id="campaignList" class="list-group list-group-flush"></ul>
+            </div>
+          </div>
+
+        </div>
+
+        <div class="modal-footer">
+          <button id="startCampaignBtn" class="btn btn-success">Start Campaign</button>
+          <button class="btn btn-secondary" data-bs-dismiss="modal">Close</button>
+        </div>
+
+      </div>
+    </div>
+  </div>
+
+  <!-- Agents Management Modal -->
+  <div class="modal fade" id="agentsModal" tabindex="-1" aria-labelledby="agentsModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-lg">
+      <div class="modal-content">
+        
+        <div class="modal-header">
+          <h5 class="modal-title" id="agentsModalLabel">Manage Agents</h5>
+          <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+        </div>
+
+        <div class="modal-body">
+          <div class="d-flex justify-content-between align-items-center mb-3">
+            <h6>Agent Management</h6>
+            <a href="{% url 'add_agent' %}" class="btn btn-success btn-sm">
+              <i class="fas fa-plus"></i> Add Agent
+            </a>
+          </div>
+          
+          <div class="alert alert-info">
+            <i class="fas fa-info-circle"></i> 
+            Full agent management is available at <a href="{% url 'manage_agents' %}" target="_blank">Manage Agents</a>
+          </div>
+          
+          <p class="text-muted">Use this dashboard to:</p>
+          <ul class="text-muted">
+            <li>Add new agents with SIP credentials</li>
+            <li>Update agent information and SIP settings</li>
+            <li>Activate/deactivate agents</li>
+            <li>Monitor agent status</li>
+          </ul>
+        </div>
+
+        <div class="modal-footer">
+          <a href="{% url 'manage_agents' %}" class="btn btn-primary">
+            <i class="fas fa-users"></i> Full Agent Management
+          </a>
+          <button class="btn btn-secondary" data-bs-dismiss="modal">Close</button>
+        </div>
+
+      </div>
+    </div>
+  </div>
+
+</div>
+<div class="modal fade" id="amdModal" tabindex="-1">
+  <div class="modal-dialog">
     <div class="modal-content">
-      
+
       <div class="modal-header">
-        <h5 class="modal-title" id="campaignModalLabel">Campaign — Upload Excel Contacts (.xlsx)</h5>
-        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+        <h5 class="modal-title">Answering Machine Detection (AMD)</h5>
+        <button class="btn-close" data-bs-dismiss="modal"></button>
       </div>
 
       <div class="modal-body">
-
-        <div class="mb-3">
-          <label class="form-label">Upload Excel File (.xlsx)</label>
-          <input id="campaignFile" class="form-control" type="file" accept=".xlsx">
-        </div>
-
-        <div class="mb-3 d-flex gap-2">
-          <button id="parseCampaign" class="btn btn-outline-primary">Parse & Preview</button>
-          <button id="clearCampaignList" class="btn btn-outline-secondary">Clear</button>
-        </div>
-
-        <div>
-          <label class="form-label">Preview Contacts</label>
-          <div style="max-height:240px; overflow:auto; border:1px solid #eee; padding:8px;">
-            <ul id="campaignList" class="list-group list-group-flush"></ul>
-          </div>
-        </div>
-
+        <p>SignalWire AMD activated.</p>
+        <p>Voicemail calls will be auto-disconnected.</p>
+        <p>Human-answered calls will be bridged to your softphone.</p>
       </div>
 
       <div class="modal-footer">
-        <button id="startCampaignBtn" class="btn btn-success">Start Campaign</button>
         <button class="btn btn-secondary" data-bs-dismiss="modal">Close</button>
       </div>
 
@@ -351,21 +443,250 @@
   </div>
 </div>
 
-</div>
 
 <!-- Audio -->
 <audio id="ringtone" src="https://cdn.jsdelivr.net/gh/mckaywrigley/ringtone@master/ring.mp3" preload="auto"></audio>
 <audio id="connectTone" src="https://cdn.jsdelivr.net/gh/mckaywrigley/ringtone@master/connect.mp3" preload="auto"></audio>
 
 <!-- Scripts -->
+<script>
+function showAMD() {
+  new bootstrap.Modal(document.getElementById("amdModal")).show();
+}
+
+// Admin connection notification
+(function() {
+  console.log('=== ADMIN: INITIALIZING CONNECTION MONITORING ===');
+  let adminConnected = false;
+  
+  // Check if softphone is available on page load
+  setTimeout(() => {
+    console.log('=== ADMIN: CHECKING SOFTPHONE AVAILABILITY ===');
+    console.log('window.softphone exists:', !!window.softphone);
+    console.log('window.softphone.ua exists:', !!window.softphone?.ua);
+    console.log('window.softphone.ua.isRegistered():', window.softphone?.ua?.isRegistered());
+    
+    if (window.softphone?.ua?.isRegistered()) {
+      console.log('Admin already registered on page load');
+      notifyAdminConnected();
+    }
+  }, 2000);
+  
+  // Check connection status periodically
+  function checkConnectionStatus() {
+    console.log('=== CHECKING ADMIN CONNECTION STATUS ===');
+    console.log('window.softphone exists:', !!window.softphone);
+    console.log('window.softphone.ua exists:', !!window.softphone?.ua);
+    console.log('isRegistered result:', window.softphone?.ua?.isRegistered());
+    console.log('adminConnected state:', adminConnected);
+    
+    if (window.softphone?.ua?.isRegistered() && !adminConnected) {
+      console.log('Admin SIP registered but adminConnected=false, notifying agents...');
+      notifyAdminConnected();
+    } else if (!window.softphone?.ua?.isRegistered() && adminConnected) {
+      console.log('Admin SIP not registered but adminConnected=true, notifying disconnection...');
+      notifyAdminDisconnected();
+    } else {
+      console.log('No change in connection status');
+    }
+  }
+  
+  // Override SignalWire connect method to notify agents
+  const originalConnect = window.softphone?.connect;
+  if (originalConnect) {
+    window.softphone.connect = function() {
+      const result = originalConnect.apply(this, arguments);
+      
+      // Check connection status after connect attempt
+      setTimeout(() => {
+        checkConnectionStatus();
+      }, 2000);
+      
+      // Set up periodic checking
+      setInterval(checkConnectionStatus, 5000);
+      
+      return result;
+    };
+  }
+  
+  // Override SignalWire disconnect method
+  const originalDisconnect = window.softphone?.disconnect;
+  if (originalDisconnect) {
+    window.softphone.disconnect = function() {
+      const result = originalDisconnect.apply(this, arguments);
+      
+      // Immediately notify disconnection
+      setTimeout(() => {
+        checkConnectionStatus();
+      }, 500);
+      
+      return result;
+    };
+  }
+  
+  // Listen for registration events
+  if (window.softphone?.ua) {
+    console.log('=== ADMIN: SETTING UP UA EVENT LISTENERS ===');
+    window.softphone.ua.on('registered', () => {
+      console.log('=== ADMIN: SIP REGISTERED EVENT ===');
+      console.log('Admin SIP registered successfully');
+      if (!adminConnected) {
+        notifyAdminConnected();
+      }
+    });
+    
+    window.softphone.ua.on('unregistered', () => {
+      console.log('=== ADMIN: SIP UNREGISTERED EVENT ===');
+      console.log('Admin SIP unregistered');
+      notifyAdminDisconnected();
+    });
+    
+    window.softphone.ua.on('registrationFailed', () => {
+      console.log('=== ADMIN: SIP REGISTRATION FAILED EVENT ===');
+      console.log('Admin SIP registration failed');
+      notifyAdminDisconnected();
+    });
+  } else {
+    console.log('=== ADMIN: UA NOT AVAILABLE ===');
+    console.log('window.softphone.ua is null/undefined');
+  }
+  
+  // Start periodic checking if softphone is already loaded
+  if (window.softphone) {
+    setInterval(checkConnectionStatus, 5000);
+  }
+  
+  function notifyAdminConnected() {
+    if (adminConnected) return;
+    adminConnected = true;
+    
+    console.log('Admin connected - notifying agents...');
+    
+    fetch('/api/admin/connected/', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-CSRFToken': getCookie('csrftoken')
+      }
+    }).then(response => response.json())
+      .then(data => {
+        console.log('Admin connection notified to agents:', data);
+      })
+      .catch(error => {
+        console.error('Failed to notify agents:', error);
+      });
+  }
+  
+  function notifyAdminDisconnected() {
+    if (!adminConnected) return;
+    adminConnected = false;
+    
+    console.log('Admin disconnected - notifying agents...');
+    
+    fetch('/api/admin/disconnected/', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-CSRFToken': getCookie('csrftoken')
+      }
+    }).then(response => response.json())
+      .then(data => {
+        console.log('Admin disconnection notified to agents:', data);
+      })
+      .catch(error => {
+        console.error('Failed to notify agents:', error);
+      });
+  }
+  
+  function getCookie(name) {
+    let cookieValue = null;
+    if (document.cookie && document.cookie !== '') {
+      const cookies = document.cookie.split(';');
+      for (let i = 0; i < cookies.length; i++) {
+        const cookie = cookies[i].trim();
+        if (cookie.substring(0, name.length + 1) === (name + '=')) {
+          cookieValue = decodeURIComponent(cookie.substring(name.length + 1));
+          break;
+        }
+      }
+    }
+    return cookieValue;
+  }
+})();
+
+// Agents button handler
+document.addEventListener('DOMContentLoaded', function() {
+  const agentsBtn = document.getElementById('agentsBtn');
+  if (agentsBtn) {
+    agentsBtn.addEventListener('click', function() {
+      const agentsModal = new bootstrap.Modal(document.getElementById('agentsModal'));
+      agentsModal.show();
+    });
+  }
+});
+
+// Manual test button for admin connection
+window.testAdminConnection = function() {
+  console.log('Manual admin connection test');
+  // Directly call the API to bypass function scope issues
+  fetch('/api/admin/connected/', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'X-CSRFToken': getCookie('csrftoken')
+    }
+  }).then(response => response.json())
+    .then(data => {
+      console.log('Manual admin connection notified:', data);
+    })
+    .catch(error => {
+      console.error('Failed to notify agents manually:', error);
+    });
+};
+
+window.testAdminDisconnection = function() {
+  console.log('Manual admin disconnection test');
+  // Directly call the API to bypass function scope issues
+  fetch('/api/admin/disconnected/', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'X-CSRFToken': getCookie('csrftoken')
+    }
+  }).then(response => response.json())
+    .then(data => {
+      console.log('Manual admin disconnection notified:', data);
+    })
+    .catch(error => {
+      console.error('Failed to notify agents manually:', error);
+    });
+};
+
+function getCookie(name) {
+  let cookieValue = null;
+  if (document.cookie && document.cookie !== '') {
+    const cookies = document.cookie.split(';');
+    for (let i = 0; i < cookies.length; i++) {
+      const cookie = cookies[i].trim();
+      if (cookie.substring(0, name.length + 1) === (name + '=')) {
+        cookieValue = decodeURIComponent(cookie.substring(name.length + 1));
+        break;
+      }
+    }
+  }
+  return cookieValue;
+}
+</script>
+
 <!-- 1. Bootstrap JS (required for modal) -->
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script src="{% static 'dialer/lib/jssip.min.js' %}"></script>
 <script src="{% static 'dialer/lib/twilio.min.js' %}"></script>
-<script src="{% static 'dialer/signalWire.js' %}"></script>
 <script src="{% static 'dialer/app.js' %}"></script>
-<!-- then this campaign.js -->
+<!-- <script src="{% static 'dialer/signalwire_softphone.js' %}"></script> -->
+<script src="{% static 'dialer/signalWire.js' %}"></script>
+<!-- <script src="{% static 'dialer/signalwire_softphone.js' %}"></script> -->
 <script src="{% static 'dialer/campaign.js' %}"></script>
 
 

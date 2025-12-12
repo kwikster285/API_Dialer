@@ -28,6 +28,51 @@ window._audioContexts = [];
   function warn(...args) { console.warn('%c[CAMPAIGN]', 'color:#b60;font-weight:700', ...args); }
   function error(...args) { console.error('%c[CAMPAIGN]', 'color:#b00;font-weight:700', ...args); }
 
+  // Helper: Get Cookie
+  function getCookie(name) {
+    let cookieValue = null;
+    if (document.cookie && document.cookie !== '') {
+      const cookies = document.cookie.split(';');
+      for (let i = 0; i < cookies.length; i++) {
+        const cookie = cookies[i].trim();
+        if (cookie.substring(0, name.length + 1) === (name + '=')) {
+          cookieValue = decodeURIComponent(cookie.substring(name.length + 1));
+          break;
+        }
+      }
+    }
+    return cookieValue;
+  }
+
+  // PATCH 7: Admin -> Agent transfer trigger
+  function onHumanAnswered(session) {
+    const callId = session.id || session.call_id || (session.request ? session.request.call_id : null);
+    const remoteUser = session.remote_identity ? session.remote_identity.uri.user : 'unknown';
+
+    // Example payload - adjust agent username as needed or make dynamic
+    const payload = {
+      agent: 'john', // TODO: Make this dynamic if needed
+      call_id: callId,
+      from: remoteUser,
+      to: session.local_identity ? session.local_identity.uri.user : 'admin'
+    };
+
+    log('Human answered - triggering transfer', payload);
+
+    fetch('/api/transfer/', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-CSRFToken': getCookie('csrftoken')
+      },
+      body: JSON.stringify(payload)
+    }).then(r => r.json()).then(resp => {
+      log('Transfer request response:', resp);
+    }).catch(err => {
+      error('Transfer request failed:', err);
+    });
+  }
+
   // tiny DOM helper
   const $ = id => document.getElementById(id);
 
@@ -148,82 +193,82 @@ window._audioContexts = [];
     /* ========== MAIN DIAL SEQUENCE ========== */
 
     function dialNext() {
-  if (!window.campaignRunning) {
-    log("Campaign not running - dialNext aborted");
-    return;
-  }
+      if (!window.campaignRunning) {
+        log("Campaign not running - dialNext aborted");
+        return;
+      }
 
-  if (!window.campaignQueue.length) {
-    window.campaignRunning = false;
-    alert("Campaign complete");
-    log("Campaign complete");
-    return;
-  }
+      if (!window.campaignQueue.length) {
+        window.campaignRunning = false;
+        alert("Campaign complete");
+        log("Campaign complete");
+        return;
+      }
 
-  // HARD RESET CALL STATE BEFORE NEW CALL
-  if (window.softphone?.session) {
-    log("Cleaning previous session before new call...");
-    safeTerminate(window.softphone.session);
-    window.softphone.session = null;
-  }
+      // HARD RESET CALL STATE BEFORE NEW CALL
+      if (window.softphone?.session) {
+        log("Cleaning previous session before new call...");
+        safeTerminate(window.softphone.session);
+        window.softphone.session = null;
+      }
 
-  // Reset audio contexts
-  if (window._audioContexts) {
-    window._audioContexts.forEach(ctx => { try { ctx.close(); } catch(e){} });
-    window._audioContexts = [];
-  }
+      // Reset audio contexts
+      if (window._audioContexts) {
+        window._audioContexts.forEach(ctx => { try { ctx.close(); } catch (e) { } });
+        window._audioContexts = [];
+      }
 
-  // Ensure these are local to this dialing run
-  let answered = false;
-  let finished = false;
+      // Ensure these are local to this dialing run
+      let answered = false;
+      let finished = false;
 
-  const next = window.campaignQueue.shift();
-  if (dialInput) dialInput.value = next;
+      const next = window.campaignQueue.shift();
+      if (dialInput) dialInput.value = next;
 
-  log("Dialing next:", next);
+      log("Dialing next:", next);
 
-  // New clean call
-  try {
-    if (window.softphone && typeof window.softphone.makeCall === "function") {
-      window.softphone.makeCall();
-    } else {
-      callBtn?.click();
+      // New clean call
+      try {
+        if (window.softphone && typeof window.softphone.makeCall === "function") {
+          window.softphone.makeCall();
+        } else {
+          callBtn?.click();
+        }
+      } catch (e) {
+        warn("makeCall error, retrying via click:", e);
+        callBtn?.click();
+      }
+
+      attachSessionWatcher();
     }
-  } catch (e) {
-    warn("makeCall error, retrying via click:", e);
-    callBtn?.click();
-  }
-
-  attachSessionWatcher();
-}
 
 
     let _campaign_poll_interval = null;
     function attachSessionWatcher() {
-  if (_campaign_poll_interval) {
-    clearInterval(_campaign_poll_interval);
-    _campaign_poll_interval = null;
-  }
-  let tries = 0;
-  _campaign_poll_interval = setInterval(() => {
-    tries++;
-    const session = getCurrentSession();
-    if (!session) {
-      if (tries % 10 === 0) log('Waiting for session object...', tries);
-      if (tries > 120) {
+      if (_campaign_poll_interval) {
         clearInterval(_campaign_poll_interval);
         _campaign_poll_interval = null;
-        warn('No session detected after waiting -> moving to next');
-        setTimeout(dialNext, NEXT_DELAY_MS);
       }
-      return;
+      let tries = 0;
+      _campaign_poll_interval = setInterval(() => {
+        tries++;
+        const session = getCurrentSession();
+        if (!session) {
+          if (tries % 10 === 0) log('Waiting for session object...', tries);
+          if (tries > 120) {
+            clearInterval(_campaign_poll_interval);
+            _campaign_poll_interval = null;
+            warn('No session detected after waiting -> moving to next');
+            setTimeout(dialNext, NEXT_DELAY_MS);
+          }
+          return;
+        }
+        clearInterval(_campaign_poll_interval);
+        _campaign_poll_interval = null;
+        log('Session detected:', session);
+        handleSession(session);
+      }, SESSION_POLL_INTERVAL);
     }
-    clearInterval(_campaign_poll_interval);
-    _campaign_poll_interval = null;
-    log('Session detected:', session);
-    handleSession(session);
-  }, SESSION_POLL_INTERVAL);
-}
 
 
     // get session (SignalWire-style) with fallbacks
@@ -240,52 +285,52 @@ window._audioContexts = [];
             if (v && typeof v === 'object' && (typeof v.hangup === 'function' || typeof v.terminate === 'function')) {
               return v;
             }
-          } catch (e) {}
+          } catch (e) { }
         }
       } catch (e) { console.error('getCurrentSession error', e); }
       return null;
     }
-    
+
 
 
     function safeTerminate(session) {
+      try {
+        log("SAFE TERMINATE: Trying all termination paths...");
+
+        if (!session) return;
+
+        // Hard stop all audio tracks
         try {
-    log("SAFE TERMINATE: Trying all termination paths...");
-
-    if (!session) return;
-
-    // Hard stop all audio tracks
-    try {
-      const pc = session._pc || session.pc || session.peerConnection;
-      if (pc) {
-        pc.getReceivers().forEach(r => r.track && r.track.stop());
-        pc.getSenders().forEach(s => s.track && s.track.stop());
-        pc.close && pc.close();
-      }
-    } catch (e) {
-      warn("Audio track cleanup error:", e);
-    }
-
-    // Try all known termination functions
-    try { session.hangup && session.hangup(); } catch(e){}
-    try { session.terminate && session.terminate(); } catch(e){}
-    try { session.disconnect && session.disconnect(); } catch(e){}
-    try { session.end && session.end(); } catch(e){}
-    try { session.dispose && session.dispose(); } catch(e){}
-
-    // Kill audio contexts if any
-    if (window._audioContexts) {
-      window._audioContexts.forEach(ctx => { try { ctx.close(); } catch(e){} });
-      window._audioContexts = [];
-    }
-
-    log("SAFE TERMINATE COMPLETE.");
+          const pc = session._pc || session.pc || session.peerConnection;
+          if (pc) {
+            pc.getReceivers().forEach(r => r.track && r.track.stop());
+            pc.getSenders().forEach(s => s.track && s.track.stop());
+            pc.close && pc.close();
+          }
         } catch (e) {
-    warn("safeTerminate exception:", e);
-  }
-}
+          warn("Audio track cleanup error:", e);
+        }
 
-// +++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+        // Try all known termination functions
+        try { session.hangup && session.hangup(); } catch (e) { }
+        try { session.terminate && session.terminate(); } catch (e) { }
+        try { session.disconnect && session.disconnect(); } catch (e) { }
+        try { session.end && session.end(); } catch (e) { }
+        try { session.dispose && session.dispose(); } catch (e) { }
+
+        // Kill audio contexts if any
+        if (window._audioContexts) {
+          window._audioContexts.forEach(ctx => { try { ctx.close(); } catch (e) { } });
+          window._audioContexts = [];
+        }
+
+        log("SAFE TERMINATE COMPLETE.");
+      } catch (e) {
+        warn("safeTerminate exception:", e);
+      }
+    }
+
+    // +++++++++++++++++++++++++++++++++++++++++++++++++++++++++
 
     // safer calls termination
     // function safeTerminate(session) {
@@ -298,7 +343,7 @@ window._audioContexts = [];
     //     log('safeTerminate attempted');
     //   } catch (e) { warn('safeTerminate exception', e); }
     // }
-  
+
 
 
 
@@ -379,6 +424,9 @@ window._audioContexts = [];
           } else {
             log(`handleSession[${tag}] human likely -> keeping call`);
             // do not auto-dial next; rely on ended/failed/hangup to trigger next
+
+            // Trigger Admin Transfer
+            onHumanAnswered(session);
           }
         } catch (e) {
           warn(`handleSession[${tag}] voicemail detection error`, e);
@@ -401,7 +449,7 @@ window._audioContexts = [];
         if (typeof obj.addListener === 'function') { obj.addListener(eventName, handler); log('attachEvent via addListener', eventName); return; }
         const prop = 'on' + eventName;
         if (prop in obj) {
-          try { obj[prop] = handler; log('attachEvent via prop', prop); return; } catch (e) {}
+          try { obj[prop] = handler; log('attachEvent via prop', prop); return; } catch (e) { }
         }
       } catch (e) { console.warn('attachEvent error', e); }
     }
@@ -476,7 +524,7 @@ window._audioContexts = [];
             sum += rms; count++;
             if (performance.now() - start < timeoutMs) requestAnimationFrame(step);
             else {
-              try { src.disconnect(); analyser.disconnect(); ctx.close(); } catch (e) {}
+              try { src.disconnect(); analyser.disconnect(); ctx.close(); } catch (e) { }
               resolve(sum / Math.max(1, count));
             }
           }
@@ -524,7 +572,7 @@ window._audioContexts = [];
             samples.push({ t: performance.now() - start, rms, zc });
             if (performance.now() - start < listenSeconds * 1000) requestAnimationFrame(sampleLoop);
             else {
-              try { src.disconnect(); analyser.disconnect(); ctx.close(); } catch (e) {}
+              try { src.disconnect(); analyser.disconnect(); ctx.close(); } catch (e) { }
               const avgAll = samples.reduce((a, b) => a + b.rms, 0) / samples.length;
               const firstHalf = samples.filter(s => s.t < (listenSeconds * 1000) / 2);
               const avgFirst = firstHalf.reduce((a, b) => a + b.rms, 0) / Math.max(1, firstHalf.length);

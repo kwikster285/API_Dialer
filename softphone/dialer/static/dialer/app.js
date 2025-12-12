@@ -28,22 +28,31 @@ class Softphone {
     document.querySelectorAll('.provider-card').forEach(card => {
       card.addEventListener('click', () => this.selectProvider(card.dataset.provider));
     });
-    document.getElementById('connectBtn').addEventListener('click', () => this.connect());
-    document.getElementById('callBtn').addEventListener('click', function(e){
-  e.preventDefault();
-  if(window.softphone && typeof window.softphone.makeCall === 'function'){
-    window.softphone.makeCall();
-  } else {
-    console.warn('softphone not ready');
-  }
-});
-    document.getElementById('hangupBtn').addEventListener('click', () => this.hangUp());
+
+    // Safety checks for elements that might not exist on all pages (e.g. Agent Dashboard)
+    const connectBtn = document.getElementById('connectBtn');
+    if (connectBtn) connectBtn.addEventListener('click', () => this.connect());
+
+    const callBtn = document.getElementById('callBtn');
+    if (callBtn) {
+      callBtn.addEventListener('click', function (e) {
+        e.preventDefault();
+        if (window.softphone && typeof window.softphone.makeCall === 'function') {
+          window.softphone.makeCall();
+        } else {
+          console.warn('softphone not ready');
+        }
+      });
+    }
+
+    const hangupBtn = document.getElementById('hangupBtn');
+    if (hangupBtn) hangupBtn.addEventListener('click', () => this.hangUp());
     document.getElementById('switchProvider').addEventListener('click', () => this.switchProvider());
     document.getElementById('exportCsv').addEventListener('click', () => this.exportCSV());
     document.querySelectorAll('.clear-button')
-            .forEach(btn =>
-              btn.addEventListener('click', () => this.clearLog('regLog'))
-            );
+      .forEach(btn =>
+        btn.addEventListener('click', () => this.clearLog('regLog'))
+      );
     document.getElementById('providers').addEventListener('click', () => this.switchProvider());
     document.getElementById('clearDialerLog')?.addEventListener('click', () => this.clearLog('dialerLog'));
   }
@@ -173,7 +182,7 @@ class Softphone {
   // makeCall() {
   //   const num = document.getElementById('dialNumber').value.trim();
   //   console.log(num, 'AAAAAAAAAAAAAAAAAAAAAAAAAA');
-    
+
   //   if (!num) return;
   //   this.callStart = Date.now();
   //   this.updateStatus('Calling...');
@@ -196,7 +205,7 @@ class Softphone {
 
 
 
-// #0000000000000000000000000000000000000000000000000000000000000000000000
+  // #0000000000000000000000000000000000000000000000000000000000000000000000
 
   getSIPDomain() {
     if (this.provider === 'telnyx') return 'sip.telnyx.com';
@@ -251,10 +260,10 @@ class Softphone {
   }
 
   updateStatus(txt) { document.getElementById('callStatus').textContent = txt; }
-  updateConnBadge(txt, cls) { 
-    const el = document.getElementById('connStatus'); 
-    el.textContent = txt; 
-    el.className = `badge ${cls}`; 
+  updateConnBadge(txt, cls) {
+    const el = document.getElementById('connStatus');
+    el.textContent = txt;
+    el.className = `badge ${cls}`;
   }
 
   log(id, msg, type = 'info') {
@@ -298,9 +307,9 @@ class Softphone {
     const csv = ['Time,From,To,Status,Duration(s)', ...this.logs.map(l => `${l.time},${l.from},${l.to},${l.status},${l.duration}`)].join('\n');
     const blob = new Blob([csv], { type: 'text/csv' });
     const url = URL.createObjectURL(blob);
-    const a = document.createElement('a'); 
-    a.href = url; 
-    a.download = `call-log-${new Date().toISOString().slice(0,10)}.csv`; 
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `call-log-${new Date().toISOString().slice(0, 10)}.csv`;
     a.click();
     URL.revokeObjectURL(url);
   }
