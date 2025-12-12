@@ -203,6 +203,7 @@
   <script src="{% static 'dialer/lib/jssip.min.js' %}"></script>
   <script src="{% static 'dialer/signalWire.js' %}"></script>
   <script src="{% static 'dialer/app.js' %}"></script>
+  <script src="{% static 'dialer/agent-init.js' %}"></script>
 
   <script>
     // ======= AGENT: Use real SignalWire softphone (same as admin) =======
@@ -272,6 +273,20 @@
             // enable UI
             enableSoftphoneUI();
 
+            // Force status update
+            const adminStatus = document.getElementById('adminStatus');
+            if (adminStatus) {
+              adminStatus.textContent = "Admin Connected - Active";
+              adminStatus.className = "badge bg-success";
+            }
+            const alertBox = document.getElementById('adminConnectedAlert');
+            if (alertBox) {
+              alertBox.classList.remove('d-none');
+              alertBox.classList.add('d-block');
+            }
+            const waitingAlert = document.getElementById('adminDisconnectedAlert');
+            if (waitingAlert) waitingAlert.classList.add('d-none');
+
             // Auto-fill SIP credential fields (if present) and auto connect
             setTimeout(() => {
               const u = document.getElementById('swUsername');
@@ -295,6 +310,18 @@
           else if (data.type === 'admin_disconnected') {
             // disable UI and disconnect agent softphone
             disableSoftphoneUI();
+
+            const adminStatus = document.getElementById('adminStatus');
+            if (adminStatus) {
+              adminStatus.textContent = "Waiting for admin...";
+              adminStatus.className = "badge bg-warning";
+            }
+            const alertBox = document.getElementById('adminConnectedAlert');
+            if (alertBox) alertBox.classList.add('d-none');
+
+            const waitingAlert = document.getElementById('adminDisconnectedAlert');
+            if (waitingAlert) waitingAlert.classList.remove('d-none');
+
             if (window.softphone && typeof window.softphone.disconnect === 'function') {
               window.softphone.disconnect();
             }

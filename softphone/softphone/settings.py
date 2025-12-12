@@ -97,7 +97,18 @@ DATABASES = {
     }
 }
 
+CSRF_TRUSTED_ORIGINS = [
+    "https://zona-nonexpendable-dismally.ngrok-free.dev",
+    "https://transmeridionally-monologic-wynona.ngrok-free.dev",
+    "http://localhost:8000",
+    "http://127.0.0.1:8000",
+    "http://0.0.0.0:8000",
 
+]
+CORS_ALLOWED_ORIGINS = [
+    "https://zona-nonexpendable-dismally.ngrok-free.dev" 
+    "https://transmeridionally-monologic-wynona.ngrok-free.dev"# if React
+]
 # Password validation
 # https://docs.djangoproject.com/en/4.2/ref/settings/#auth-password-validators
 

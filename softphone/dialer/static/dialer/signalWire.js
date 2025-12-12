@@ -1,6 +1,11 @@
-//SignalWire SIP Integration using JsSIP 
-//- Don't merge with app.js, standalone file
-//- Requires JsSIP library to be included in HTML
+// SignalWire SIP Integration using JsSIP 
+// - Don't merge with app.js, standalone file
+// - Requires JsSIP library to be included in HTML
+
+window.getActiveSession = function () {
+  return window.softphone?.session || null;
+};
+
 window.hardResetCall = function () {
   console.warn("🔥 HARD RESET CALL triggered");
 
@@ -40,8 +45,14 @@ class SignalWireSIP {
     this.ua = null;
     this.session = null;
     this.callStart = null;
+    this.params = {};
     this.logs = [];
     this.providerName = 'SignalWire';
+
+    // Ensure this instance is globally accessible
+    window.softphone = this;
+    console.log('[SignalWire] Assigned to window.softphone');
+
     this.remoteAudio = null;
     this.audioIndicator = null;
     this.reconnectAttempts = 0;
@@ -89,18 +100,18 @@ class SignalWireSIP {
       indicator = document.createElement('div');
       indicator.id = 'audioIndicator';
       indicator.style.cssText = `
-        position: fixed;
-        top: 20px;
-        right: 20px;
-        padding: 15px 20px;
-        background: #28a745;
-        color: white;
-        border-radius: 8px;
-        font-weight: bold;
-        display: none;
-        z-index: 9999;
-        box-shadow: 0 4px 6px rgba(0,0,0,0.3);
-      `;
+position: fixed;
+top: 20px;
+right: 20px;
+padding: 15px 20px;
+background: #28a745;
+color: white;
+border - radius: 8px;
+font - weight: bold;
+display: none;
+z - index: 9999;
+box - shadow: 0 4px 6px rgba(0, 0, 0, 0.3);
+`;
       indicator.innerHTML = '🔊 Call Active';
       document.body.appendChild(indicator);
     }
@@ -164,12 +175,12 @@ class SignalWireSIP {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
       const audioTracks = stream.getAudioTracks();
 
-      this.log('swRegLog', `✓ Microphone working: ${audioTracks[0].label}`, 'success');
+      this.log('swRegLog', `✓ Microphone working: ${audioTracks[0].label} `, 'success');
       alert('✓ Microphone is working!\n\nDevice: ' + audioTracks[0].label);
 
       stream.getTracks().forEach(track => track.stop());
     } catch (err) {
-      this.log('swRegLog', `✗ Microphone error: ${err.name}`, 'error');
+      this.log('swRegLog', `✗ Microphone error: ${err.name} `, 'error');
 
       let helpText = '';
       if (err.name === 'NotAllowedError') {
@@ -253,7 +264,8 @@ class SignalWireSIP {
       this.ua.on('registered', () => {
         this.log('swRegLog', '✓ Registration successful', 'success');
         this.updateConnBadge('Connected', 'bg-success');
-        document.getElementById('currentProvider').textContent = 'SignalWire';
+        const cp = document.getElementById('currentProvider');
+        if (cp) cp.textContent = 'SignalWire';
         this.showScreen('dialerScreen');
         this.enableCallButton();
       });
@@ -269,18 +281,20 @@ class SignalWireSIP {
       });
 
       this.ua.on('newRTCSession', e => {
-        if (this.session && !this.session.isEnded()) {
-          e.session.terminate();
-          return;
+        // Always accept new session for campaign mode
+        if (this.session && this.session !== e.session) {
+          setTimeout(() => window.hardResetCall(), 9000);
         }
 
         this.session = e.session;
         this.log('swRegLog', `${this.session.direction === 'incoming' ? 'Incoming' : 'Outgoing'} call`, 'info');
 
+        // ensure per-session start time is tracked
+        this.session._startTime = Date.now();
         this.setupSessionEvents(this.session);
 
         if (this.session.direction === 'incoming') {
-          // Auto-answer if agent UI is enabled (only if admin connected)
+          // Auto-answer logic from previous patch preserved/merged
           if (document.getElementById('adminStatus')?.textContent?.includes('Active') ||
             document.getElementById('adminConnectedAlert')?.classList.contains('d-block') ||
             !document.getElementById('adminConnectedAlert')?.classList.contains('d-none')) {
@@ -297,7 +311,6 @@ class SignalWireSIP {
                 this.handleIncomingCall(this.session);
               });
           } else {
-            // normal incoming prompt
             this.handleIncomingCall(this.session);
           }
         }
@@ -684,10 +697,14 @@ class SignalWireSIP {
     });
 
     sess.on('accepted', () => {
-      this.updateStatus('Connected');
+      // per-session start
       this.log('swRegLog', '✓ Call connected', 'success');
+      sess._connectedAt = Date.now();
+      // play connect tone
       const connectTone = document.getElementById('connectTone');
       if (connectTone) connectTone.play().catch(() => { });
+      // update UI
+      this.updateStatus('Connected');
     });
 
     sess.on('confirmed', () => {
@@ -701,8 +718,21 @@ class SignalWireSIP {
     });
 
     sess.on('ended', (e) => {
-      this.log('swRegLog', 'Call ended', 'info');
+      // per-session end
+      const started = sess._connectedAt || sess._startTime;
+      const ended = Date.now();
+      const duration = started ? Math.round((ended - started) / 1000) : 0;
+      this.log('swRegLog', `Call ended — duration ${duration}s`, 'info');
+      // push to call log
+      this.addCallLog('Ended', duration);
+      // clean session reference
+      try { sess = null; } catch (e) { }
       this.endCall('Ended');
+    });
+
+    // Support refer event (when you want to transfer)
+    sess.on('refer', (e) => {
+      this.log('swRegLog', 'Call referred: ' + JSON.stringify(e), 'info');
     });
   }
 
@@ -713,7 +743,8 @@ class SignalWireSIP {
     }
 
     // HARD RESET state
-    window.hardResetCall();
+    setTimeout(() => window.hardResetCall(), 9000);
+
   }
 
 
@@ -729,7 +760,8 @@ class SignalWireSIP {
     if (this.audioIndicator) this.audioIndicator.style.display = 'none';
 
     // HARD RESET for next call
-    window.hardResetCall();
+    setTimeout(() => window.hardResetCall(), 9000);
+
   }
 
 
@@ -814,6 +846,34 @@ class SignalWireSIP {
     console.log(`[SignalWire] ${msg}`);
   }
 
+  makeCallForCampaign(number, eventHandlers = {}) {
+    return navigator.mediaDevices.getUserMedia({ audio: true, video: false })
+      .then(localStream => {
+        const domain = document.getElementById('swSipAddress')?.value?.split('@')[1] || this.defaultDomain || 'kwikster987-85f1d0b77e42.sip.signalwire.com';
+        const sipUri = `sip:${number}@${domain}`;
+
+        console.log('[SignalWire] Campaign dialing:', sipUri);
+
+        const session = this.ua.call(sipUri, {
+          mediaConstraints: { audio: true, video: false },
+          mediaStream: localStream,
+          pcConfig: {
+            iceServers: [
+              { urls: 'stun:stun.l.google.com:19302' }
+            ]
+          },
+          eventHandlers: eventHandlers
+        });
+
+        this.session = session;
+        return session;
+      })
+      .catch(err => {
+        console.error('[SignalWire] Campaign call failed to get mic:', err);
+        throw err;
+      });
+  }
+
   showScreen(id) {
     document.querySelectorAll('#providerScreen, #registerScreen, #signalwireScreen, #dialerScreen')
       .forEach(s => s.classList.add('d-none'));
@@ -823,5 +883,6 @@ class SignalWireSIP {
 }
 
 // Initialize and export
+// Initialize and export
 window.SignalWireSIP = SignalWireSIP;
-new SignalWireSIP();
+window.softphone = new SignalWireSIP();

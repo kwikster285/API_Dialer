@@ -1,9 +1,10 @@
 {% load static %}
 <!DOCTYPE html>
 <html lang="en">
+
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Multi-Provider WebRTC Softphone</title>
 
   <!-- Bootstrap 5 -->
@@ -13,405 +14,434 @@
   <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css" rel="stylesheet">
 
   <!-- Custom Styles -->
-  <link href="{% static 'kwikdialer/styles.css' %}" rel="stylesheet">
+  <!-- Custom Styles -->
+  <!-- <link href="{% static 'dialer/styles.css' %}" rel="stylesheet"> -->
 
   <!-- Vonage SDK -->
   <script src="https://unpkg.com/@vonage/client-sdk@latest/dist/vonageClientSDK.min.js"></script>
 </head>
 
 <body class="bg-light">
-<div class="container py-4">
+  <div class="container py-4">
 
-  <!-- Header with Logout -->
-  <div class="d-flex justify-content-between align-items-center mb-4">
-    <h4 class="mb-0">Admin Dashboard</h4>
-    <div class="d-flex align-items-center">
-      <div class="me-3">
-        <button onclick="testAdminConnection()" class="btn btn-outline-success btn-sm me-2">
-          <i class="fas fa-play"></i> Test Connect
-        </button>
-        <button onclick="testAdminDisconnection()" class="btn btn-outline-warning btn-sm">
-          <i class="fas fa-stop"></i> Test Disconnect
-        </button>
+    <!-- Header with Logout -->
+    <div class="d-flex justify-content-between align-items-center mb-4">
+      <h4 class="mb-0">Admin Dashboard</h4>
+      <div class="d-flex align-items-center">
+        <div class="me-3">
+          <button onclick="testAdminConnection()" class="btn btn-outline-success btn-sm me-2">
+            <i class="fas fa-play"></i> Test Connect
+          </button>
+          <button onclick="testAdminDisconnection()" class="btn btn-outline-warning btn-sm">
+            <i class="fas fa-stop"></i> Test Disconnect
+          </button>
+        </div>
+        <span class="me-3 text-muted">Welcome, {{ user.username }}</span>
+        <a href="{% url 'logout' %}" class="btn btn-outline-danger btn-sm">
+          <i class="fas fa-sign-out-alt"></i> Logout
+        </a>
       </div>
-      <span class="me-3 text-muted">Welcome, {{ user.username }}</span>
-      <a href="{% url 'logout' %}" class="btn btn-outline-danger btn-sm">
-        <i class="fas fa-sign-out-alt"></i> Logout
-      </a>
     </div>
-  </div>
 
-  <!-- Provider Selection -->
-  <div id="providerScreen" class="text-center">
-    <h1 class="mb-4">Select VoIP Provider</h1>
-    <div class="row g-4 justify-content-center">
+    <!-- Provider Selection -->
+    <div id="providerScreen" class="text-center">
+      <h1 class="mb-4">Select VoIP Provider</h1>
+      <div class="row g-4 justify-content-center">
 
-      <!-- Twilio -->
-      <div class="col-md-4">
-        <div class="card provider-card h-100 shadow-sm" data-provider="twilio">
-          <div class="card-body text-center p-4">
-            <i class="fas fa-cloud fa-3x text-primary mb-3"></i>
-            <h5>Twilio</h5>
-            <p class="text-muted small">WebRTC + TwiML</p>
+        <!-- Twilio -->
+        <div class="col-md-4">
+          <div class="card provider-card h-100 shadow-sm" data-provider="twilio">
+            <div class="card-body text-center p-4">
+              <i class="fas fa-cloud fa-3x text-primary mb-3"></i>
+              <h5>Twilio</h5>
+              <p class="text-muted small">WebRTC + TwiML</p>
+            </div>
           </div>
         </div>
-      </div>
 
-      <!-- Telnyx -->
-      <div class="col-md-4">
-        <div class="card provider-card h-100 shadow-sm" data-provider="telnyx">
-          <div class="card-body text-center p-4">
-            <i class="fas fa-bolt fa-3x text-warning mb-3"></i>
-            <h5>Telnyx</h5>
-            <p class="text-muted small">SIP over WebSocket</p>
+        <!-- Telnyx -->
+        <div class="col-md-4">
+          <div class="card provider-card h-100 shadow-sm" data-provider="telnyx">
+            <div class="card-body text-center p-4">
+              <i class="fas fa-bolt fa-3x text-warning mb-3"></i>
+              <h5>Telnyx</h5>
+              <p class="text-muted small">SIP over WebSocket</p>
+            </div>
           </div>
         </div>
-      </div>
 
-      <!-- Vonage -->
-      <div class="col-md-4">
-        <div class="card provider-card h-100 shadow-sm" data-provider="vonage">
-          <div class="card-body text-center p-4">
-            <i class="fas fa-globe fa-3x text-info mb-3"></i>
-            <h5>Vonage</h5>
-            <p class="text-muted small">Global WebRTC</p>
+        <!-- Vonage -->
+        <div class="col-md-4">
+          <div class="card provider-card h-100 shadow-sm" data-provider="vonage">
+            <div class="card-body text-center p-4">
+              <i class="fas fa-globe fa-3x text-info mb-3"></i>
+              <h5>Vonage</h5>
+              <p class="text-muted small">Global WebRTC</p>
+            </div>
           </div>
         </div>
-      </div>
 
-      <!-- SignalWire -->
-      <div class="col-md-4">
-        <div class="card provider-card h-100 shadow-sm" data-provider="signalwire">
-          <div class="card-body text-center p-4">
-            <i class="fas fa-wave-square fa-3x text-purple mb-3"></i>
-            <h5>SignalWire</h5>
-            <p class="text-muted small">Modern SIP Endpoint</p>
+        <!-- SignalWire -->
+        <div class="col-md-4">
+          <div class="card provider-card h-100 shadow-sm" data-provider="signalwire">
+            <div class="card-body text-center p-4">
+              <i class="fas fa-wave-square fa-3x text-purple mb-3"></i>
+              <h5>SignalWire</h5>
+              <p class="text-muted small">Modern SIP Endpoint</p>
+            </div>
           </div>
         </div>
-      </div>
 
-      <!-- Custom SIP -->
-      <div class="col-md-4">
-        <div class="card provider-card h-100 shadow-sm" data-provider="custom">
-          <div class="card-body text-center p-4">
-            <i class="fas fa-cogs fa-3x text-secondary mb-3"></i>
-            <h5>Custom SIP</h5>
-            <p class="text-muted small">Any WSS Provider</p>
+        <!-- Custom SIP -->
+        <div class="col-md-4">
+          <div class="card provider-card h-100 shadow-sm" data-provider="custom">
+            <div class="card-body text-center p-4">
+              <i class="fas fa-cogs fa-3x text-secondary mb-3"></i>
+              <h5>Custom SIP</h5>
+              <p class="text-muted small">Any WSS Provider</p>
+            </div>
           </div>
         </div>
-      </div>
 
+      </div>
     </div>
-  </div>
 
-  <!-- Registration Screen -->
-  <div id="registerScreen" class="d-none">
-    <h2 id="providerTitle" class="mb-4 text-center"></h2>
+    <!-- Registration Screen -->
+    <div id="registerScreen" class="d-none">
+      <h2 id="providerTitle" class="mb-4 text-center"></h2>
 
-    <div class="row">
-      <div class="col-lg-8">
-        <div class="card shadow-sm">
-          <div class="card-body">
+      <div class="row">
+        <div class="col-lg-8">
+          <div class="card shadow-sm">
+            <div class="card-body">
 
-            <!-- Twilio Form -->
-            <div id="twilioForm" class="provider-form">
-              <div class="mb-3">
-                <label class="form-label">Token URL</label>
-                <input type="text" id="twilioTokenUrl" class="form-control" placeholder="https://your-service.example.com/token">
+              <!-- Twilio Form -->
+              <div id="twilioForm" class="provider-form">
+                <div class="mb-3">
+                  <label class="form-label">Token URL</label>
+                  <input type="text" id="twilioTokenUrl" class="form-control"
+                    placeholder="https://your-service.example.com/token">
+                </div>
+                <div class="mb-3">
+                  <label class="form-label">Identity</label>
+                  <input type="text" id="twilioIdentity" class="form-control" value="user1">
+                </div>
               </div>
-              <div class="mb-3">
-                <label class="form-label">Identity</label>
-                <input type="text" id="twilioIdentity" class="form-control" value="user1">
+
+              <!-- Telnyx Form -->
+              <div id="telnyxForm" class="provider-form d-none">
+                <div class="mb-3">
+                  <label class="form-label">SIP Username1111111</label>
+                  <input type="text" id="telnyxUsername" class="form-control" placeholder="your-username">
+                </div>
+                <div class="mb-3">
+                  <label class="form-label">SIP Password</label>
+                  <input type="password" id="telnyxPassword" class="form-control">
+                </div>
               </div>
+
+              <!-- Vonage Form -->
+              <div id="vonageForm" class="provider-form d-none">
+                <div class="mb-3">
+                  <label class="form-label">Token URL</label>
+                  <input type="text" id="vonageTokenUrl" class="form-control"
+                    placeholder="https://your-service.example.com/vonage-token">
+                </div>
+                <div class="mb-3">
+                  <label class="form-label">User ID</label>
+                  <input type="text" id="vonageUserId" class="form-control" value="user1">
+                </div>
+              </div>
+
+              <!-- Custom SIP Form -->
+              <div id="customForm" class="provider-form d-none">
+                <div class="mb-3">
+                  <label class="form-label">SIP Username</label>
+                  <input type="text" id="customUsername" class="form-control">
+                </div>
+                <div class="mb-3">
+                  <label class="form-label">SIP Password</label>
+                  <input type="password" id="customPassword" class="form-control">
+                </div>
+                <div class="mb-3">
+                  <label class="form-label">SIP Domain</label>
+                  <input type="text" id="customDomain" class="form-control" placeholder="sip.example.com">
+                </div>
+                <div class="mb-3">
+                  <label class="form-label">WebSocket URL (wss://)</label>
+                  <input type="text" id="customWs" class="form-control" placeholder="wss://sip.example.com:5061">
+                </div>
+              </div>
+
+              <button id="connectBtn" class="btn btn-success btn-lg w-100">Connect</button>
+              <button id="providers" class="btn btn-outline-secondary btn-lg w-100 mt-2">Providers</button>
+
+              <div id="connectStatus" class="mt-3 text-center"></div>
+
             </div>
+          </div>
+        </div>
 
-            <!-- Telnyx Form -->
-            <div id="telnyxForm" class="provider-form d-none">
-              <div class="mb-3">
-                <label class="form-label">SIP Username1111111</label>
-                <input type="text" id="telnyxUsername" class="form-control" placeholder="your-username">
-              </div>
-              <div class="mb-3">
-                <label class="form-label">SIP Password</label>
-                <input type="password" id="telnyxPassword" class="form-control">
-              </div>
+        <!-- Connection Log -->
+        <div class="col-lg-4">
+          <div class="card shadow-sm">
+            <div class="card-header d-flex justify-content-between">
+              <h6 class="mb-0">Connection Log</h6>
+              <button id="clearRegLog" class="btn btn-sm btn-outline-secondary clear-button">Clear</button>
             </div>
-
-            <!-- Vonage Form -->
-            <div id="vonageForm" class="provider-form d-none">
-              <div class="mb-3">
-                <label class="form-label">Token URL</label>
-                <input type="text" id="vonageTokenUrl" class="form-control" placeholder="https://your-service.example.com/vonage-token">
-              </div>
-              <div class="mb-3">
-                <label class="form-label">User ID</label>
-                <input type="text" id="vonageUserId" class="form-control" value="user1">
-              </div>
+            <div class="card-body p-0">
+              <div id="regLog" class="log-area"></div>
             </div>
+          </div>
+        </div>
+      </div>
+    </div>
 
-            <!-- Custom SIP Form -->
-            <div id="customForm" class="provider-form d-none">
+    <!-- SignalWire Screen -->
+    <div id="signalwireScreen" class="d-none">
+      <div class="row justify-content-center">
+        <div class="col-lg-8">
+          <div class="card shadow-sm">
+            <div class="card-body">
+              <h2 class="text-center mb-4">SignalWire Setup</h2>
+
               <div class="mb-3">
                 <label class="form-label">SIP Username</label>
-                <input type="text" id="customUsername" class="form-control">
+                <input type="text" id="swUsername" value="soft-phone" class="form-control">
               </div>
+
               <div class="mb-3">
                 <label class="form-label">SIP Password</label>
-                <input type="password" id="customPassword" class="form-control">
+                <input type="password" id="swPassword" value="Copy@759700" class="form-control">
               </div>
+
               <div class="mb-3">
-                <label class="form-label">SIP Domain</label>
-                <input type="text" id="customDomain" class="form-control" placeholder="sip.example.com">
+                <label class="form-label">SIP Address</label>
+                <input type="text" id="swSipAddress" value="soft-phone@kwikster987-85f1d0b77e42.sip.signalwire.com"
+                  class="form-control" placeholder="outbound-user@yourspace.sip.signalwire.com">
               </div>
-              <div class="mb-3">
-                <label class="form-label">WebSocket URL (wss://)</label>
-                <input type="text" id="customWs" class="form-control" placeholder="wss://sip.example.com:5061">
-              </div>
+
+              <button id="swConnectBtn" class="btn btn-success btn-lg w-100">Connect</button>
+              <button id="swProviders" class="btn btn-outline-secondary btn-lg w-100 mt-2">Providers</button>
+
             </div>
-
-            <button id="connectBtn" class="btn btn-success btn-lg w-100">Connect</button>
-            <button id="providers" class="btn btn-outline-secondary btn-lg w-100 mt-2">Providers</button>
-
-            <div id="connectStatus" class="mt-3 text-center"></div>
-
           </div>
         </div>
-      </div>
 
-      <!-- Connection Log -->
-      <div class="col-lg-4">
-        <div class="card shadow-sm">
-          <div class="card-header d-flex justify-content-between">
-            <h6 class="mb-0">Connection Log</h6>
-            <button id="clearRegLog" class="btn btn-sm btn-outline-secondary clear-button">Clear</button>
-          </div>
-          <div class="card-body p-0">
-            <div id="regLog" class="log-area"></div>
+        <div class="col-lg-4">
+          <div class="card shadow-sm">
+            <div class="card-header d-flex justify-content-between">
+              <h6 class="mb-0">Connection Log</h6>
+              <button id="clearRegLog" class="btn btn-sm btn-outline-secondary clear-button">Clear</button>
+            </div>
+            <div class="card-body p-0">
+              <div id="swRegLog" class="log-area"></div>
+            </div>
           </div>
         </div>
+
       </div>
     </div>
-  </div>
 
-  <!-- SignalWire Screen -->
-  <div id="signalwireScreen" class="d-none">
-    <div class="row justify-content-center">
-      <div class="col-lg-8">
-        <div class="card shadow-sm">
-          <div class="card-body">
-            <h2 class="text-center mb-4">SignalWire Setup</h2>
+    <!-- Dialer Screen -->
+    <div id="dialerScreen" class="d-none">
+      <div class="row">
 
-            <div class="mb-3">
-              <label class="form-label">SIP Username</label>
-              <input type="text" id="swUsername" value="soft-phone" class="form-control" >
+        <!-- Left Section: Dialer -->
+        <div class="col-lg-8">
+
+          <!-- Dialer Card -->
+          <div class="card shadow-sm mb-3">
+            <div class="card-body">
+
+              <div class="d-flex justify-content-between align-items-center mb-3">
+                <h4 class="mb-0">Dialer</h4>
+                <div>
+                  <button id="campaignBtn" class="btn btn-primary btn-sm me-2">
+                    <i class="fas fa-upload"></i> Campaign
+                  </button>
+                  <button id="agentsBtn" class="btn btn-info btn-sm me-2">
+                    <i class="fas fa-users"></i> Agents
+                  </button>
+                  <button class="btn btn-warning btn-sm" onclick="showAMD()">AMD Settings</button>
+                </div>
+              </div>
+
+              <div class="input-group input-group-lg mb-3">
+                <input type="text" id="dialNumber" class="form-control" placeholder="+27791801761">
+                <button id="callBtn" class="btn btn-success">
+                  <i class="fas fa-phone"></i>
+                </button>
+              </div>
+
+              <div class="d-flex gap-2 mb-3">
+                <button id="hangupBtn" class="btn btn-danger" disabled>
+                  <i class="fas fa-phone-slash"></i> Hang Up
+                </button>
+              </div>
+
+              <div id="callStatus" class="fw-bold text-center fs-5">Ready</div>
+
             </div>
-
-            <div class="mb-3">
-              <label class="form-label">SIP Password</label>
-              <input type="password" id="swPassword" value="Copy@759700" class="form-control">
-            </div>
-
-            <div class="mb-3">
-              <label class="form-label">SIP Address</label>
-              <input type="text" id="swSipAddress" value="soft-phone@kwikster987-85f1d0b77e42.sip.signalwire.com" class="form-control" placeholder="outbound-user@yourspace.sip.signalwire.com">
-            </div>
-
-            <button id="swConnectBtn" class="btn btn-success btn-lg w-100">Connect</button>
-            <button id="swProviders" class="btn btn-outline-secondary btn-lg w-100 mt-2">Providers</button>
-
           </div>
+
+          <!-- Call History -->
+          <div class="card shadow-sm">
+            <div class="card-header d-flex justify-content-between align-items-center">
+              <h6 class="mb-0">Call History</h6>
+              <button id="exportCsv" class="btn btn-sm btn-outline-primary">Export CSV</button>
+            </div>
+
+            <div class="card-body p-0">
+              <table class="table table-sm mb-0">
+                <thead class="table-light">
+                  <tr>
+                    <th>Time</th>
+                    <th>From</th>
+                    <th>To</th>
+                    <th>Status</th>
+                    <th>Duration</th>
+                  </tr>
+                </thead>
+                <tbody id="callLogTable"></tbody>
+              </table>
+            </div>
+          </div>
+
         </div>
-      </div>
 
-      <div class="col-lg-4">
-        <div class="card shadow-sm">
-          <div class="card-header d-flex justify-content-between">
-            <h6 class="mb-0">Connection Log</h6>
-            <button id="clearRegLog" class="btn btn-sm btn-outline-secondary clear-button">Clear</button>
+        <!-- Right Section -->
+        <div class="col-lg-4">
+
+          <!-- Connection Status -->
+          <div class="card shadow-sm mb-3">
+            <div class="card-header">
+              <h6 class="mb-0">Connection Status</h6>
+            </div>
+            <div class="card-body">
+              <p><strong>Provider:</strong> <span id="currentProvider">-</span></p>
+              <p><strong>Status:</strong> <span id="connStatus" class="badge bg-secondary">Disconnected</span></p>
+              <button id="switchProvider" class="btn btn-outline-secondary btn-sm w-100 mt-3">Switch Provider</button>
+            </div>
           </div>
-          <div class="card-body p-0">
-            <div id="swRegLog" class="log-area"></div>
+
+          <!-- Log Panel -->
+          <div class="card shadow-sm">
+            <div class="card-header d-flex justify-content-between align-items-center">
+              <h6 class="mb-0">Connection & Call Log</h6>
+              <button id="clearDialerLog" class="btn btn-sm btn-outline-secondary">Clear</button>
+            </div>
+            <div class="card-body p-0">
+              <div id="dialerLog" class="log-area"></div>
+            </div>
           </div>
+
         </div>
-      </div>
 
+      </div>
     </div>
-  </div>
 
-  <!-- Dialer Screen -->
-  <div id="dialerScreen" class="d-none">
-  <div class="row">
+    <!-- Campaign Modal (Place this near bottom of HTML, OUTSIDE dialerScreen) -->
+    <div class="modal fade" id="campaignModal" tabindex="-1" aria-labelledby="campaignModalLabel" aria-hidden="true">
+      <div class="modal-dialog modal-lg">
+        <div class="modal-content">
 
-    <!-- Left Section: Dialer -->
-    <div class="col-lg-8">
+          <div class="modal-header">
+            <h5 class="modal-title" id="campaignModalLabel">Campaign — Upload Excel Contacts (.xlsx)</h5>
+            <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+          </div>
 
-      <!-- Dialer Card -->
-      <div class="card shadow-sm mb-3">
-        <div class="card-body">
+          <div class="modal-body">
 
-          <div class="d-flex justify-content-between align-items-center mb-3">
-            <h4 class="mb-0">Dialer</h4>
+            <div class="mb-3">
+              <label class="form-label">Upload Excel File (.xlsx)</label>
+              <input id="campaignFile" class="form-control" type="file" accept=".xlsx">
+            </div>
+
+            <div class="mb-3 d-flex gap-2">
+              <button id="parseCampaign" class="btn btn-outline-primary">Parse & Preview</button>
+              <button id="clearCampaignList" class="btn btn-outline-secondary">Clear</button>
+            </div>
+
             <div>
-              <button id="campaignBtn" class="btn btn-primary btn-sm me-2">
-                <i class="fas fa-upload"></i> Campaign
-              </button>
-              <button id="agentsBtn" class="btn btn-info btn-sm me-2">
-                <i class="fas fa-users"></i> Agents
-              </button>
-              <button class="btn btn-warning btn-sm" onclick="showAMD()">AMD Settings</button>
+              <label class="form-label">Preview Contacts</label>
+              <div style="max-height:240px; overflow:auto; border:1px solid #eee; padding:8px;">
+                <ul id="campaignList" class="list-group list-group-flush"></ul>
+              </div>
             </div>
+
           </div>
 
-          <div class="input-group input-group-lg mb-3">
-            <input type="text" id="dialNumber" class="form-control" placeholder="+27791801761">
-            <button id="callBtn" class="btn btn-success">
-              <i class="fas fa-phone"></i>
-            </button>
+          <div class="modal-footer">
+            <button id="startCampaignBtn" class="btn btn-success">Start Campaign</button>
+            <button class="btn btn-secondary" data-bs-dismiss="modal">Close</button>
           </div>
-
-          <div class="d-flex gap-2 mb-3">
-            <button id="hangupBtn" class="btn btn-danger" disabled>
-              <i class="fas fa-phone-slash"></i> Hang Up
-            </button>
-          </div>
-
-          <div id="callStatus" class="fw-bold text-center fs-5">Ready</div>
 
         </div>
       </div>
-
-      <!-- Call History -->
-      <div class="card shadow-sm">
-        <div class="card-header d-flex justify-content-between align-items-center">
-          <h6 class="mb-0">Call History</h6>
-          <button id="exportCsv" class="btn btn-sm btn-outline-primary">Export CSV</button>
-        </div>
-
-        <div class="card-body p-0">
-          <table class="table table-sm mb-0">
-            <thead class="table-light">
-              <tr>
-                <th>Time</th>
-                <th>From</th>
-                <th>To</th>
-                <th>Status</th>
-                <th>Duration</th>
-              </tr>
-            </thead>
-            <tbody id="callLogTable"></tbody>
-          </table>
-        </div>
-      </div>
-
     </div>
 
-    <!-- Right Section -->
-    <div class="col-lg-4">
+    <!-- Agents Management Modal -->
+    <div class="modal fade" id="agentsModal" tabindex="-1" aria-labelledby="agentsModalLabel" aria-hidden="true">
+      <div class="modal-dialog modal-lg">
+        <div class="modal-content">
 
-      <!-- Connection Status -->
-      <div class="card shadow-sm mb-3">
-        <div class="card-header">
-          <h6 class="mb-0">Connection Status</h6>
-        </div>
-        <div class="card-body">
-          <p><strong>Provider:</strong> <span id="currentProvider">-</span></p>
-          <p><strong>Status:</strong> <span id="connStatus" class="badge bg-secondary">Disconnected</span></p>
-          <button id="switchProvider" class="btn btn-outline-secondary btn-sm w-100 mt-3">Switch Provider</button>
-        </div>
-      </div>
-
-      <!-- Log Panel -->
-      <div class="card shadow-sm">
-        <div class="card-header d-flex justify-content-between align-items-center">
-          <h6 class="mb-0">Connection & Call Log</h6>
-          <button id="clearDialerLog" class="btn btn-sm btn-outline-secondary">Clear</button>
-        </div>
-        <div class="card-body p-0">
-          <div id="dialerLog" class="log-area"></div>
-        </div>
-      </div>
-
-    </div>
-
-  </div>
-</div>
-
-<!-- Campaign Modal (Place this near bottom of HTML, OUTSIDE dialerScreen) -->
-  <div class="modal fade" id="campaignModal" tabindex="-1" aria-labelledby="campaignModalLabel" aria-hidden="true">
-    <div class="modal-dialog modal-lg">
-      <div class="modal-content">
-        
-        <div class="modal-header">
-          <h5 class="modal-title" id="campaignModalLabel">Campaign — Upload Excel Contacts (.xlsx)</h5>
-          <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
-        </div>
-
-        <div class="modal-body">
-
-          <div class="mb-3">
-            <label class="form-label">Upload Excel File (.xlsx)</label>
-            <input id="campaignFile" class="form-control" type="file" accept=".xlsx">
+          <div class="modal-header">
+            <h5 class="modal-title" id="agentsModalLabel">Manage Agents</h5>
+            <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
           </div>
 
-          <div class="mb-3 d-flex gap-2">
-            <button id="parseCampaign" class="btn btn-outline-primary">Parse & Preview</button>
-            <button id="clearCampaignList" class="btn btn-outline-secondary">Clear</button>
-          </div>
-
-          <div>
-            <label class="form-label">Preview Contacts</label>
-            <div style="max-height:240px; overflow:auto; border:1px solid #eee; padding:8px;">
-              <ul id="campaignList" class="list-group list-group-flush"></ul>
+          <div class="modal-body">
+            <div class="d-flex justify-content-between align-items-center mb-3">
+              <h6>Agent Management</h6>
+              <a href="{% url 'add_agent' %}" class="btn btn-success btn-sm">
+                <i class="fas fa-plus"></i> Add Agent
+              </a>
             </div>
+
+            <div class="alert alert-info">
+              <i class="fas fa-info-circle"></i>
+              Full agent management is available at <a href="{% url 'manage_agents' %}" target="_blank">Manage
+                Agents</a>
+            </div>
+
+            <p class="text-muted">Use this dashboard to:</p>
+            <ul class="text-muted">
+              <li>Add new agents with SIP credentials</li>
+              <li>Update agent information and SIP settings</li>
+              <li>Activate/deactivate agents</li>
+              <li>Monitor agent status</li>
+            </ul>
           </div>
 
-        </div>
-
-        <div class="modal-footer">
-          <button id="startCampaignBtn" class="btn btn-success">Start Campaign</button>
-          <button class="btn btn-secondary" data-bs-dismiss="modal">Close</button>
-        </div>
-
-      </div>
-    </div>
-  </div>
-
-  <!-- Agents Management Modal -->
-  <div class="modal fade" id="agentsModal" tabindex="-1" aria-labelledby="agentsModalLabel" aria-hidden="true">
-    <div class="modal-dialog modal-lg">
-      <div class="modal-content">
-        
-        <div class="modal-header">
-          <h5 class="modal-title" id="agentsModalLabel">Manage Agents</h5>
-          <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
-        </div>
-
-        <div class="modal-body">
-          <div class="d-flex justify-content-between align-items-center mb-3">
-            <h6>Agent Management</h6>
-            <a href="{% url 'add_agent' %}" class="btn btn-success btn-sm">
-              <i class="fas fa-plus"></i> Add Agent
+          <div class="modal-footer">
+            <a href="{% url 'manage_agents' %}" class="btn btn-primary">
+              <i class="fas fa-users"></i> Full Agent Management
             </a>
+            <button class="btn btn-secondary" data-bs-dismiss="modal">Close</button>
           </div>
-          
-          <div class="alert alert-info">
-            <i class="fas fa-info-circle"></i> 
-            Full agent management is available at <a href="{% url 'manage_agents' %}" target="_blank">Manage Agents</a>
-          </div>
-          
-          <p class="text-muted">Use this dashboard to:</p>
-          <ul class="text-muted">
-            <li>Add new agents with SIP credentials</li>
-            <li>Update agent information and SIP settings</li>
-            <li>Activate/deactivate agents</li>
-            <li>Monitor agent status</li>
-          </ul>
+
+        </div>
+      </div>
+    </div>
+
+  </div>
+  <div class="modal fade" id="amdModal" tabindex="-1">
+    <div class="modal-dialog">
+      <div class="modal-content">
+
+        <div class="modal-header">
+          <h5 class="modal-title">Answering Machine Detection (AMD)</h5>
+          <button class="btn-close" data-bs-dismiss="modal"></button>
+        </div>
+
+        <div class="modal-body">
+          <p>SignalWire AMD activated.</p>
+          <p>Voicemail calls will be auto-disconnected.</p>
+          <p>Human-answered calls will be bridged to your softphone.</p>
         </div>
 
         <div class="modal-footer">
-          <a href="{% url 'manage_agents' %}" class="btn btn-primary">
-            <i class="fas fa-users"></i> Full Agent Management
-          </a>
           <button class="btn btn-secondary" data-bs-dismiss="modal">Close</button>
         </div>
 
@@ -419,279 +449,257 @@
     </div>
   </div>
 
-</div>
-<div class="modal fade" id="amdModal" tabindex="-1">
-  <div class="modal-dialog">
-    <div class="modal-content">
 
-      <div class="modal-header">
-        <h5 class="modal-title">Answering Machine Detection (AMD)</h5>
-        <button class="btn-close" data-bs-dismiss="modal"></button>
-      </div>
+  <!-- Audio -->
+  <audio id="ringtone" src="https://cdn.jsdelivr.net/gh/mckaywrigley/ringtone@master/ring.mp3" preload="auto"></audio>
+  <audio id="connectTone" src="https://cdn.jsdelivr.net/gh/mckaywrigley/ringtone@master/connect.mp3"
+    preload="auto"></audio>
 
-      <div class="modal-body">
-        <p>SignalWire AMD activated.</p>
-        <p>Voicemail calls will be auto-disconnected.</p>
-        <p>Human-answered calls will be bridged to your softphone.</p>
-      </div>
-
-      <div class="modal-footer">
-        <button class="btn btn-secondary" data-bs-dismiss="modal">Close</button>
-      </div>
-
-    </div>
-  </div>
-</div>
-
-
-<!-- Audio -->
-<audio id="ringtone" src="https://cdn.jsdelivr.net/gh/mckaywrigley/ringtone@master/ring.mp3" preload="auto"></audio>
-<audio id="connectTone" src="https://cdn.jsdelivr.net/gh/mckaywrigley/ringtone@master/connect.mp3" preload="auto"></audio>
-
-<!-- Scripts -->
-<script>
-function showAMD() {
-  new bootstrap.Modal(document.getElementById("amdModal")).show();
-}
-
-// Admin connection notification
-(function() {
-  console.log('=== ADMIN: INITIALIZING CONNECTION MONITORING ===');
-  let adminConnected = false;
-  
-  // Check if softphone is available on page load
-  setTimeout(() => {
-    console.log('=== ADMIN: CHECKING SOFTPHONE AVAILABILITY ===');
-    console.log('window.softphone exists:', !!window.softphone);
-    console.log('window.softphone.ua exists:', !!window.softphone?.ua);
-    console.log('window.softphone.ua.isRegistered():', window.softphone?.ua?.isRegistered());
-    
-    if (window.softphone?.ua?.isRegistered()) {
-      console.log('Admin already registered on page load');
-      notifyAdminConnected();
+  <!-- Scripts -->
+  <script>
+    function showAMD() {
+      new bootstrap.Modal(document.getElementById("amdModal")).show();
     }
-  }, 2000);
-  
-  // Check connection status periodically
-  function checkConnectionStatus() {
-    console.log('=== CHECKING ADMIN CONNECTION STATUS ===');
-    console.log('window.softphone exists:', !!window.softphone);
-    console.log('window.softphone.ua exists:', !!window.softphone?.ua);
-    console.log('isRegistered result:', window.softphone?.ua?.isRegistered());
-    console.log('adminConnected state:', adminConnected);
-    
-    if (window.softphone?.ua?.isRegistered() && !adminConnected) {
-      console.log('Admin SIP registered but adminConnected=false, notifying agents...');
-      notifyAdminConnected();
-    } else if (!window.softphone?.ua?.isRegistered() && adminConnected) {
-      console.log('Admin SIP not registered but adminConnected=true, notifying disconnection...');
-      notifyAdminDisconnected();
-    } else {
-      console.log('No change in connection status');
-    }
-  }
-  
-  // Override SignalWire connect method to notify agents
-  const originalConnect = window.softphone?.connect;
-  if (originalConnect) {
-    window.softphone.connect = function() {
-      const result = originalConnect.apply(this, arguments);
-      
-      // Check connection status after connect attempt
+
+    // Admin connection notification
+    (function () {
+      console.log('=== ADMIN: INITIALIZING CONNECTION MONITORING ===');
+      let adminConnected = false;
+
+      // Check if softphone is available on page load
       setTimeout(() => {
-        checkConnectionStatus();
+        console.log('=== ADMIN: CHECKING SOFTPHONE AVAILABILITY ===');
+        console.log('window.softphone exists:', !!window.softphone);
+        console.log('window.softphone.ua exists:', !!window.softphone?.ua);
+        console.log('window.softphone.ua.isRegistered():', window.softphone?.ua?.isRegistered());
+
+        if (window.softphone?.ua?.isRegistered()) {
+          console.log('Admin already registered on page load');
+          notifyAdminConnected();
+        }
       }, 2000);
-      
-      // Set up periodic checking
-      setInterval(checkConnectionStatus, 5000);
-      
-      return result;
-    };
-  }
-  
-  // Override SignalWire disconnect method
-  const originalDisconnect = window.softphone?.disconnect;
-  if (originalDisconnect) {
-    window.softphone.disconnect = function() {
-      const result = originalDisconnect.apply(this, arguments);
-      
-      // Immediately notify disconnection
-      setTimeout(() => {
-        checkConnectionStatus();
-      }, 500);
-      
-      return result;
-    };
-  }
-  
-  // Listen for registration events
-  if (window.softphone?.ua) {
-    console.log('=== ADMIN: SETTING UP UA EVENT LISTENERS ===');
-    window.softphone.ua.on('registered', () => {
-      console.log('=== ADMIN: SIP REGISTERED EVENT ===');
-      console.log('Admin SIP registered successfully');
-      if (!adminConnected) {
-        notifyAdminConnected();
-      }
-    });
-    
-    window.softphone.ua.on('unregistered', () => {
-      console.log('=== ADMIN: SIP UNREGISTERED EVENT ===');
-      console.log('Admin SIP unregistered');
-      notifyAdminDisconnected();
-    });
-    
-    window.softphone.ua.on('registrationFailed', () => {
-      console.log('=== ADMIN: SIP REGISTRATION FAILED EVENT ===');
-      console.log('Admin SIP registration failed');
-      notifyAdminDisconnected();
-    });
-  } else {
-    console.log('=== ADMIN: UA NOT AVAILABLE ===');
-    console.log('window.softphone.ua is null/undefined');
-  }
-  
-  // Start periodic checking if softphone is already loaded
-  if (window.softphone) {
-    setInterval(checkConnectionStatus, 5000);
-  }
-  
-  function notifyAdminConnected() {
-    if (adminConnected) return;
-    adminConnected = true;
-    
-    console.log('Admin connected - notifying agents...');
-    
-    fetch('/api/admin/connected/', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'X-CSRFToken': getCookie('csrftoken')
-      }
-    }).then(response => response.json())
-      .then(data => {
-        console.log('Admin connection notified to agents:', data);
-      })
-      .catch(error => {
-        console.error('Failed to notify agents:', error);
-      });
-  }
-  
-  function notifyAdminDisconnected() {
-    if (!adminConnected) return;
-    adminConnected = false;
-    
-    console.log('Admin disconnected - notifying agents...');
-    
-    fetch('/api/admin/disconnected/', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'X-CSRFToken': getCookie('csrftoken')
-      }
-    }).then(response => response.json())
-      .then(data => {
-        console.log('Admin disconnection notified to agents:', data);
-      })
-      .catch(error => {
-        console.error('Failed to notify agents:', error);
-      });
-  }
-  
-  function getCookie(name) {
-    let cookieValue = null;
-    if (document.cookie && document.cookie !== '') {
-      const cookies = document.cookie.split(';');
-      for (let i = 0; i < cookies.length; i++) {
-        const cookie = cookies[i].trim();
-        if (cookie.substring(0, name.length + 1) === (name + '=')) {
-          cookieValue = decodeURIComponent(cookie.substring(name.length + 1));
-          break;
+
+      // Check connection status periodically
+      function checkConnectionStatus() {
+        console.log('=== CHECKING ADMIN CONNECTION STATUS ===');
+        console.log('window.softphone exists:', !!window.softphone);
+        console.log('window.softphone.ua exists:', !!window.softphone?.ua);
+        console.log('isRegistered result:', window.softphone?.ua?.isRegistered());
+        console.log('adminConnected state:', adminConnected);
+
+        if (window.softphone?.ua?.isRegistered() && !adminConnected) {
+          console.log('Admin SIP registered but adminConnected=false, notifying agents...');
+          notifyAdminConnected();
+        } else if (!window.softphone?.ua?.isRegistered() && adminConnected) {
+          console.log('Admin SIP not registered but adminConnected=true, notifying disconnection...');
+          notifyAdminDisconnected();
+        } else {
+          console.log('No change in connection status');
         }
       }
-    }
-    return cookieValue;
-  }
-})();
 
-// Agents button handler
-document.addEventListener('DOMContentLoaded', function() {
-  const agentsBtn = document.getElementById('agentsBtn');
-  if (agentsBtn) {
-    agentsBtn.addEventListener('click', function() {
-      const agentsModal = new bootstrap.Modal(document.getElementById('agentsModal'));
-      agentsModal.show();
-    });
-  }
-});
+      // Override SignalWire connect method to notify agents
+      const originalConnect = window.softphone?.connect;
+      if (originalConnect) {
+        window.softphone.connect = function () {
+          const result = originalConnect.apply(this, arguments);
 
-// Manual test button for admin connection
-window.testAdminConnection = function() {
-  console.log('Manual admin connection test');
-  // Directly call the API to bypass function scope issues
-  fetch('/api/admin/connected/', {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      'X-CSRFToken': getCookie('csrftoken')
-    }
-  }).then(response => response.json())
-    .then(data => {
-      console.log('Manual admin connection notified:', data);
-    })
-    .catch(error => {
-      console.error('Failed to notify agents manually:', error);
-    });
-};
+          // Check connection status after connect attempt
+          setTimeout(() => {
+            checkConnectionStatus();
+          }, 2000);
 
-window.testAdminDisconnection = function() {
-  console.log('Manual admin disconnection test');
-  // Directly call the API to bypass function scope issues
-  fetch('/api/admin/disconnected/', {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      'X-CSRFToken': getCookie('csrftoken')
-    }
-  }).then(response => response.json())
-    .then(data => {
-      console.log('Manual admin disconnection notified:', data);
-    })
-    .catch(error => {
-      console.error('Failed to notify agents manually:', error);
-    });
-};
+          // Set up periodic checking
+          setInterval(checkConnectionStatus, 5000);
 
-function getCookie(name) {
-  let cookieValue = null;
-  if (document.cookie && document.cookie !== '') {
-    const cookies = document.cookie.split(';');
-    for (let i = 0; i < cookies.length; i++) {
-      const cookie = cookies[i].trim();
-      if (cookie.substring(0, name.length + 1) === (name + '=')) {
-        cookieValue = decodeURIComponent(cookie.substring(name.length + 1));
-        break;
+          return result;
+        };
       }
+
+      // Override SignalWire disconnect method
+      const originalDisconnect = window.softphone?.disconnect;
+      if (originalDisconnect) {
+        window.softphone.disconnect = function () {
+          const result = originalDisconnect.apply(this, arguments);
+
+          // Immediately notify disconnection
+          setTimeout(() => {
+            checkConnectionStatus();
+          }, 500);
+
+          return result;
+        };
+      }
+
+      // Listen for registration events
+      if (window.softphone?.ua) {
+        console.log('=== ADMIN: SETTING UP UA EVENT LISTENERS ===');
+        window.softphone.ua.on('registered', () => {
+          console.log('=== ADMIN: SIP REGISTERED EVENT ===');
+          console.log('Admin SIP registered successfully');
+          if (!adminConnected) {
+            notifyAdminConnected();
+          }
+        });
+
+        window.softphone.ua.on('unregistered', () => {
+          console.log('=== ADMIN: SIP UNREGISTERED EVENT ===');
+          console.log('Admin SIP unregistered');
+          notifyAdminDisconnected();
+        });
+
+        window.softphone.ua.on('registrationFailed', () => {
+          console.log('=== ADMIN: SIP REGISTRATION FAILED EVENT ===');
+          console.log('Admin SIP registration failed');
+          notifyAdminDisconnected();
+        });
+      } else {
+        console.log('=== ADMIN: UA NOT AVAILABLE ===');
+        console.log('window.softphone.ua is null/undefined');
+      }
+
+      // Start periodic checking if softphone is already loaded
+      if (window.softphone) {
+        setInterval(checkConnectionStatus, 5000);
+      }
+
+      function notifyAdminConnected() {
+        if (adminConnected) return;
+        adminConnected = true;
+
+        console.log('Admin connected - notifying agents...');
+
+        fetch('/api/admin/connected/', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'X-CSRFToken': getCookie('csrftoken')
+          }
+        }).then(response => response.json())
+          .then(data => {
+            console.log('Admin connection notified to agents:', data);
+          })
+          .catch(error => {
+            console.error('Failed to notify agents:', error);
+          });
+      }
+
+      function notifyAdminDisconnected() {
+        if (!adminConnected) return;
+        adminConnected = false;
+
+        console.log('Admin disconnected - notifying agents...');
+
+        fetch('/api/admin/disconnected/', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'X-CSRFToken': getCookie('csrftoken')
+          }
+        }).then(response => response.json())
+          .then(data => {
+            console.log('Admin disconnection notified to agents:', data);
+          })
+          .catch(error => {
+            console.error('Failed to notify agents:', error);
+          });
+      }
+
+      function getCookie(name) {
+        let cookieValue = null;
+        if (document.cookie && document.cookie !== '') {
+          const cookies = document.cookie.split(';');
+          for (let i = 0; i < cookies.length; i++) {
+            const cookie = cookies[i].trim();
+            if (cookie.substring(0, name.length + 1) === (name + '=')) {
+              cookieValue = decodeURIComponent(cookie.substring(name.length + 1));
+              break;
+            }
+          }
+        }
+        return cookieValue;
+      }
+    })();
+
+    // Agents button handler
+    document.addEventListener('DOMContentLoaded', function () {
+      const agentsBtn = document.getElementById('agentsBtn');
+      if (agentsBtn) {
+        agentsBtn.addEventListener('click', function () {
+          const agentsModal = new bootstrap.Modal(document.getElementById('agentsModal'));
+          agentsModal.show();
+        });
+      }
+    });
+
+    // Manual test button for admin connection
+    window.testAdminConnection = function () {
+      console.log('Manual admin connection test');
+      // Directly call the API to bypass function scope issues
+      fetch('/api/admin/connected/', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-CSRFToken': getCookie('csrftoken')
+        }
+      }).then(response => response.json())
+        .then(data => {
+          console.log('Manual admin connection notified:', data);
+        })
+        .catch(error => {
+          console.error('Failed to notify agents manually:', error);
+        });
+    };
+
+    window.testAdminDisconnection = function () {
+      console.log('Manual admin disconnection test');
+      // Directly call the API to bypass function scope issues
+      fetch('/api/admin/disconnected/', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-CSRFToken': getCookie('csrftoken')
+        }
+      }).then(response => response.json())
+        .then(data => {
+          console.log('Manual admin disconnection notified:', data);
+        })
+        .catch(error => {
+          console.error('Failed to notify agents manually:', error);
+        });
+    };
+
+    function getCookie(name) {
+      let cookieValue = null;
+      if (document.cookie && document.cookie !== '') {
+        const cookies = document.cookie.split(';');
+        for (let i = 0; i < cookies.length; i++) {
+          const cookie = cookies[i].trim();
+          if (cookie.substring(0, name.length + 1) === (name + '=')) {
+            cookieValue = decodeURIComponent(cookie.substring(name.length + 1));
+            break;
+          }
+        }
+      }
+      return cookieValue;
     }
-  }
-  return cookieValue;
-}
-</script>
+  </script>
 
-<!-- 1. Bootstrap JS (required for modal) -->
-<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
-<script src="{% static 'dialer/lib/jssip.min.js' %}"></script>
-<script src="{% static 'dialer/lib/twilio.min.js' %}"></script>
-<script src="{% static 'dialer/app.js' %}"></script>
-<!-- <script src="{% static 'dialer/signalwire_softphone.js' %}"></script> -->
-<script src="{% static 'dialer/signalWire.js' %}"></script>
-<!-- <script src="{% static 'dialer/signalwire_softphone.js' %}"></script> -->
-<script src="{% static 'dialer/campaign.js' %}"></script>
+  <!-- 1. Bootstrap JS (required for modal) -->
+  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+  <script src="{% static 'dialer/lib/jssip.min.js' %}"></script>
+  <script src="{% static 'dialer/lib/twilio.min.js' %}"></script>
+  <script src="{% static 'dialer/app.js' %}"></script>
+  <!-- <script src="{% static 'dialer/signalwire_softphone.js' %}"></script> -->
+  <script src="{% static 'dialer/signalWire.js' %}"></script>
+  <!-- <script src="{% static 'dialer/signalwire_softphone.js' %}"></script> -->
+  <script src="{% static 'dialer/campaign.js' %}"></script>
 
 
-<!-- campaign AFTER app.js so it can use window.softphone -->
-<!-- <script src="{% static 'dialer/campaign.js' %}"></script> -->
+  <!-- campaign AFTER app.js so it can use window.softphone -->
+  <!-- <script src="{% static 'dialer/campaign.js' %}"></script> -->
 
 </body>
+
 </html>

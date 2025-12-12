@@ -1,6 +1,7 @@
 from django.urls import path
 from . import views_amd
 from . import views
+from .api_transfer import api_transfer 
 from .api_views import trigger_call
 
 urlpatterns = [
@@ -23,4 +24,5 @@ urlpatterns = [
     # API endpoints for admin connection
     path("api/admin/connected/", views.admin_connected, name="admin_connected"),
     path("api/admin/disconnected/", views.admin_disconnected, name="admin_disconnected"),
+    path("api/transfer/", api_transfer, name="api_transfer"),
 ]   
