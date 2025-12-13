@@ -41,30 +41,30 @@ window.hardResetCall = function () {
 };
 
 class SignalWireSIP {
-  constructor() {
+  constructor(role = 'admin') {
+    this.role = role; // 'admin' | 'agent'
     this.ua = null;
     this.session = null;
     this.callStart = null;
     this.params = {};
     this.logs = [];
     this.providerName = 'SignalWire';
-
-    // Ensure this instance is globally accessible
-    window.softphone = this;
-    console.log('[SignalWire] Assigned to window.softphone');
+    this.defaultDomain = null; // Store domain for campaign transfers
 
     this.remoteAudio = null;
     this.audioIndicator = null;
     this.reconnectAttempts = 0;
     this.maxReconnectAttempts = 3;
-    this.init();
+
+    // ✅ NO UI TOUCHING HERE - Pure SIP engine
+    console.log(`[SignalWire] ${role} instance created (NO UI initialization)`);
   }
 
 
   init() {
     this.setupAudio();
     this.bindUI();
-    this.showScreen('providerScreen');
+    // ❌ REMOVED: this.showScreen('providerScreen');
   }
 
   setupAudio() {
@@ -121,12 +121,18 @@ box - shadow: 0 4px 6px rgba(0, 0, 0, 0.3);
   bindUI() {
     // Provider card
     document.querySelectorAll('[data-provider="signalwire"]').forEach(el => {
-      el.addEventListener('click', () => this.showConfigForm());
+      el.addEventListener('click', () => {
+        this.showConfigForm();
+      });
     });
 
-    // Connect button
+    // 🔑 CONNECT BUTTON - Handled by SoftphoneFactory
+    // (Button click handler is now in HTML inline script)
     const connectBtn = document.getElementById('swConnectBtn');
-    if (connectBtn) connectBtn.addEventListener('click', () => this.connect());
+    if (connectBtn && !connectBtn.hasAttribute('data-factory-bound')) {
+      // Mark as bound to prevent duplicate handlers
+      connectBtn.setAttribute('data-factory-bound', 'true');
+    }
 
     // Call & Hangup
     const callBtn = document.getElementById('callBtn');
@@ -196,14 +202,27 @@ box - shadow: 0 4px 6px rgba(0, 0, 0, 0.3);
   }
 
   showConfigForm() {
-    this.showScreen('signalwireScreen');
-    document.getElementById('providerTitle').textContent = 'SignalWire Setup';
+    // 🔑 PATCH: reuse 'registerScreen' like app.js
+    this.showScreen('registerScreen');
+
+    const title = document.getElementById('providerTitle');
+    if (title) title.textContent = 'SignalWire Setup';
+
+    // Show only signalwire form
+    document.querySelectorAll('.provider-form').forEach(f => f.classList.add('d-none'));
+    const swForm = document.getElementById('signalwireForm');
+    if (swForm) swForm.classList.remove('d-none');
+
+    // Hide generic connect button (triggering "Unknown provider")
+    const genBtn = document.getElementById('connectBtn');
+    if (genBtn) genBtn.classList.add('d-none');
   }
 
-  async connect() {
-    const username = document.getElementById('swUsername').value.trim();
-    const password = document.getElementById('swPassword').value.trim();
-    const sipAddress = document.getElementById('swSipAddress').value.trim();
+  async connect(params) {
+    // Accept params or read from DOM (for backward compatibility)
+    const username = params?.username || document.getElementById('swUsername')?.value?.trim();
+    const password = params?.password || document.getElementById('swPassword')?.value?.trim();
+    const sipAddress = params?.sipAddress || document.getElementById('swSipAddress')?.value?.trim();
 
     if (!username || !password || !sipAddress) {
       return this.log('swRegLog', 'Please fill in all fields', 'error');
@@ -214,9 +233,10 @@ box - shadow: 0 4px 6px rgba(0, 0, 0, 0.3);
       return this.log('swRegLog', 'Invalid SIP Address format', 'error');
     }
     const domain = domainMatch[1];
+    this.defaultDomain = domain; // ✅ Store for campaign transfers
     const wsUrl = `wss://${domain}`;
 
-    this.log('swRegLog', 'Connecting to SignalWire...', 'info');
+    this.log('swRegLog', `Connecting ${this.role} to SignalWire...`, 'info');
 
     if (this.ua) {
       this.ua.stop();
@@ -231,7 +251,7 @@ box - shadow: 0 4px 6px rgba(0, 0, 0, 0.3);
       password: password,
       register: true,
       session_timers: false,
-      user_agent: 'SignalWire WebRTC Softphone v1.0',
+      user_agent: `SignalWire WebRTC Softphone v1.0 (${this.role})`,
       register_expires: 600,
       ice_servers: [
         { urls: ['stun:stun.l.google.com:19302'] },
@@ -251,32 +271,47 @@ box - shadow: 0 4px 6px rgba(0, 0, 0, 0.3);
       this.ua = new JsSIP.UA(config);
 
       this.ua.on('connected', () => {
-        this.log('swRegLog', '✓ Connected to SignalWire', 'success');
+        this.log('swRegLog', `✓ ${this.role} connected to SignalWire`, 'success');
         this.reconnectAttempts = 0;
       });
 
       this.ua.on('disconnected', () => {
-        this.log('swRegLog', '⚠ Connection lost', 'warning');
+        this.log('swRegLog', `⚠ ${this.role} connection lost`, 'warning');
         this.updateConnBadge('Disconnected', 'bg-warning');
         this.handleDisconnection();
       });
 
       this.ua.on('registered', () => {
-        this.log('swRegLog', '✓ Registration successful', 'success');
+        this.log('swRegLog', `✓ ${this.role} registration successful`, 'success');
         this.updateConnBadge('Connected', 'bg-success');
         const cp = document.getElementById('currentProvider');
         if (cp) cp.textContent = 'SignalWire';
-        this.showScreen('dialerScreen');
-        this.enableCallButton();
+
+        // 🔑 BIND BASED ON ROLE
+        console.log(`[SignalWire] Registered as ${this.role}`);
+
+        if (this.role === 'admin') {
+          window.adminSoftphone = this;
+          window.softphone = this;
+          console.log('[BIND] adminSoftphone bound on registration');
+        }
+
+        if (this.role === 'agent') {
+          window.agentSoftphone = this;
+          console.log('[BIND] agentSoftphone bound on registration');
+        }
+
+        // ❌ REMOVED: this.showScreen('dialerScreen');
+        // ❌ REMOVED: this.enableCallButton();
       });
 
       this.ua.on('unregistered', () => {
-        this.log('swRegLog', 'Session expired', 'warning');
+        this.log('swRegLog', `${this.role} session expired`, 'warning');
         this.handleSessionExpired();
       });
 
       this.ua.on('registrationFailed', e => {
-        this.log('swRegLog', `✗ Registration failed: ${e.cause || 'Check credentials'}`, 'error');
+        this.log('swRegLog', `✗ ${this.role} registration failed: ${e.cause || 'Check credentials'}`, 'error');
         this.updateConnBadge('Failed', 'bg-danger');
       });
 
@@ -882,7 +917,6 @@ box - shadow: 0 4px 6px rgba(0, 0, 0, 0.3);
   }
 }
 
-// Initialize and export
-// Initialize and export
+// Export class only - instances managed by WebPhoneManager
 window.SignalWireSIP = SignalWireSIP;
-window.softphone = new SignalWireSIP();
+console.log('[SignalWire] Class exported - use WebPhoneManager to create instances');

@@ -44,7 +44,7 @@
     </div>
 
     <!-- Provider Selection -->
-    <div id="providerScreen" class="text-center">
+    <div id="providerScreen" class="text-center d-none">
       <h1 class="mb-4">Select VoIP Provider</h1>
       <div class="row g-4 justify-content-center">
 
@@ -107,16 +107,34 @@
     </div>
 
     <!-- Registration Screen -->
-    <div id="registerScreen" class="d-none">
-      <h2 id="providerTitle" class="mb-4 text-center"></h2>
+    <div id="registerScreen">
+      <h2 id="providerTitle" class="mb-4 text-center">SignalWire Setup</h2>
 
       <div class="row">
         <div class="col-lg-8">
           <div class="card shadow-sm">
             <div class="card-body">
 
+              <!-- SignalWire Form (Default) -->
+              <div id="signalwireForm" class="provider-form">
+                <div class="mb-3">
+                  <label class="form-label">SIP Username</label>
+                  <input type="text" id="swUsername" class="form-control" placeholder="username" value="soft-phone">
+                </div>
+                <div class="mb-3">
+                  <label class="form-label">SIP Password</label>
+                  <input type="password" id="swPassword" class="form-control" value="Copy@759700">
+                </div>
+                <div class="mb-3">
+                  <label class="form-label">SIP Connection Address (Domain)</label>
+                  <input type="text" id="swSipAddress" class="form-control" placeholder="example.sip.signalwire.com"
+                    value="soft-phone@kwikster987-85f1d0b77e42.sip.signalwire.com">
+                </div>
+                <button id="swConnectBtn" class="btn btn-primary btn-lg w-100 mt-3">Connect to SignalWire</button>
+              </div>
+
               <!-- Twilio Form -->
-              <div id="twilioForm" class="provider-form">
+              <div id="twilioForm" class="provider-form d-none">
                 <div class="mb-3">
                   <label class="form-label">Token URL</label>
                   <input type="text" id="twilioTokenUrl" class="form-control"
@@ -173,8 +191,11 @@
                 </div>
               </div>
 
-              <button id="connectBtn" class="btn btn-success btn-lg w-100">Connect</button>
+              <!-- 🔴 HIDE GENERIC CONNECT BUTTON -->
+              <button id="connectBtn" class="btn btn-success btn-lg w-100 d-none">Connect</button>
+
               <button id="providers" class="btn btn-outline-secondary btn-lg w-100 mt-2">Providers</button>
+
 
               <div id="connectStatus" class="mt-3 text-center"></div>
 
@@ -693,12 +714,109 @@
   <script src="{% static 'dialer/app.js' %}"></script>
   <!-- <script src="{% static 'dialer/signalwire_softphone.js' %}"></script> -->
   <script src="{% static 'dialer/signalWire.js' %}"></script>
-  <!-- <script src="{% static 'dialer/signalwire_softphone.js' %}"></script> -->
+
+  <!-- ✅ PATCH 1: GLOBAL WEBPHONE MANAGER -->
+  <script>
+    /**
+     * 🧩 SOFTPHONE FACTORY (AUTO CONNECT BOTH)
+     * One form → Two SIP connections (admin + agent)
+     * Admin = outgoing + campaign
+     * Agent = incoming only
+     */
+    window.SoftphoneFactory = {
+      admin: null,
+      agent: null,
+
+      async connectBothFromForm() {
+        const params = {
+          username: document.getElementById('swUsername').value.trim(),
+          password: document.getElementById('swPassword').value.trim(),
+          sipAddress: document.getElementById('swSipAddress').value.trim()
+        };
+
+        if (!params.username || !params.password || !params.sipAddress) {
+          alert('Please fill in all fields');
+          return;
+        }
+
+        console.log('[FACTORY] Connecting admin + agent...');
+
+        // Create and connect ADMIN instance
+        if (!this.admin) {
+          this.admin = new SignalWireSIP('admin');
+          this.admin.init(); // Initialize UI bindings
+          window.adminSoftphone = this.admin;
+          window.softphone = this.admin; // For backward compatibility
+        }
+        await this.admin.connect(params);
+
+        // Create and connect AGENT instance
+        if (!this.agent) {
+          this.agent = new SignalWireSIP('agent');
+          // Agent doesn't need full UI init
+          this.agent.setupAudio();
+          window.agentSoftphone = this.agent;
+        }
+        await this.agent.connect(params);
+
+        console.log('[FACTORY] Admin + Agent connected');
+
+        // Show dialer screen and enable buttons
+        this.admin.showScreen('dialerScreen');
+        this.admin.enableCallButton();
+      }
+    };
+
+    // 🔘 HARD PATCH 3 — SIGNALWIRE FORM CONNECT BUTTON
+    document.addEventListener('DOMContentLoaded', () => {
+      const connectBtn = document.getElementById('swConnectBtn');
+      if (connectBtn) {
+        connectBtn.onclick = async () => {
+          await SoftphoneFactory.connectBothFromForm();
+        };
+      }
+    });
+  </script>
+
   <script src="{% static 'dialer/campaign.js' %}"></script>
 
+  <!-- ✅ FORCE DEFAULT PROVIDER: SignalWire & FIX UI -->
+  <script>
+    document.addEventListener('DOMContentLoaded', () => {
+      setTimeout(() => {
+        console.log('=== FORCING SIGNALWIRE SETUP SCREEN & UI FIXES ===');
 
-  <!-- campaign AFTER app.js so it can use window.softphone -->
-  <!-- <script src="{% static 'dialer/campaign.js' %}"></script> -->
+        // 1. Hide provider selection
+        const providerScreen = document.getElementById('providerScreen');
+        if (providerScreen) providerScreen.classList.add('d-none');
+
+        // 2. Show registration screen
+        const registerScreen = document.getElementById('registerScreen');
+        if (registerScreen) registerScreen.classList.remove('d-none');
+
+        // 3. Set title
+        const title = document.getElementById('providerTitle');
+        if (title) title.textContent = 'SignalWire Setup';
+
+        // 4. Show SignalWire form ONLY
+        document.querySelectorAll('.provider-form').forEach(f => f.classList.add('d-none'));
+        const swForm = document.getElementById('signalwireForm');
+        if (swForm) swForm.classList.remove('d-none');
+
+        // 5. 🔴 HIDE GENERIC CONNECT BUTTON (Fixes "Unknown provider")
+        const genBtn = document.getElementById('connectBtn');
+        if (genBtn) genBtn.classList.add('d-none');
+
+        // 6. Ensure WebPhoneManager initializes admin
+        if (window.WebPhoneManager) {
+          console.log('Ensuring admin instance...');
+          window.WebPhoneManager.ensureAdmin();
+        }
+
+        console.log('✓ UI forced to SignalWire Setup (Generic Connect Button Hidden)');
+      }, 500); // 500ms delay to override any other scripts
+    });
+  </script>
 
 </body>
 

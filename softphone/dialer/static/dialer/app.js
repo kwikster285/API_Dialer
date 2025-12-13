@@ -15,7 +15,9 @@ class Softphone {
 
   init() {
     this.bindEvents();
-    this.showScreen('providerScreen');
+    // this.showScreen('providerScreen'); // ❌ DISABLE AUTO-SHOW
+    console.log('App initialized (Provider screen auto-show disabled)');
+
     window.addEventListener('beforeunload', e => {
       if (this.device || this.ua || this.vonageClient) {
         e.preventDefault();

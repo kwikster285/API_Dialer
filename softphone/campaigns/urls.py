@@ -10,4 +10,7 @@ urlpatterns = [
         views.update_contact_status,
         name="update_contact_status",
     ),
+    # ✅ PATCH 3: Transfer APIs
+    path("api/request-transfer/", views.request_transfer, name="request_transfer"),
+    path("api/agent-free/", views.agent_free, name="agent_free"),
 ]

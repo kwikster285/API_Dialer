@@ -1,4 +1,5 @@
 // agent-init.js — instantiate SignalWireSIP and ensure UI updates on UA register/unregister
+// ✅ PATCH 1: Create ISOLATED agentSoftphone (NOT shared with admin)
 document.addEventListener('DOMContentLoaded', function () {
     console.log('=== AGENT DASHBOARD INITIALIZATION START ===');
     if (!window.SignalWireSIP) {
@@ -6,11 +7,16 @@ document.addEventListener('DOMContentLoaded', function () {
         return;
     }
 
-    // instantiate only once
-    if (!window._agentSoftphone) {
-        window._agentSoftphone = new SignalWireSIP();
-        // expose as window.softphone for compatibility
-        window.softphone = window._agentSoftphone;
+    // ✅ PATCH 1: Create ISOLATED instance for agent
+    if (!window.agentSoftphone) {
+        window.agentSoftphone = new SignalWireSIP();
+        console.log('[AGENT] Created window.agentSoftphone (ISOLATED)');
+    }
+
+    // For backward compatibility: expose as window.softphone
+    if (!window.softphone) {
+        window.softphone = window.agentSoftphone;
+        console.log('[AGENT] window.softphone → window.agentSoftphone (compat)');
     }
 
     // Bind safe UI updates on UA registration events
@@ -25,16 +31,16 @@ document.addEventListener('DOMContentLoaded', function () {
 
     // Wait for UA to be created by SignalWireSIP connect()
     const pollUA = setInterval(() => {
-        if (window.softphone && window.softphone.ua) {
+        if (window.agentSoftphone && window.agentSoftphone.ua) {
             clearInterval(pollUA);
 
             // hook events
             try {
-                window.softphone.ua.on('connected', () => {
+                window.agentSoftphone.ua.on('connected', () => {
                     console.log('AGENT: UA connected');
                     setConnStatus('Connected', 'bg-success');
                 });
-                window.softphone.ua.on('registered', () => {
+                window.agentSoftphone.ua.on('registered', () => {
                     console.log('AGENT: UA registered');
                     setConnStatus('Connected', 'bg-success');
                     // enable UI when registered
@@ -42,11 +48,11 @@ document.addEventListener('DOMContentLoaded', function () {
                     document.getElementById('dialNumber') && (document.getElementById('dialNumber').disabled = false);
                     document.getElementById('callBtn') && (document.getElementById('callBtn').disabled = false);
                 });
-                window.softphone.ua.on('disconnected', () => {
+                window.agentSoftphone.ua.on('disconnected', () => {
                     console.log('AGENT: UA disconnected');
                     setConnStatus('Disconnected', 'bg-secondary');
                 });
-                window.softphone.ua.on('registrationFailed', () => {
+                window.agentSoftphone.ua.on('registrationFailed', () => {
                     console.log('AGENT: registrationFailed');
                     setConnStatus('Registration Failed', 'bg-danger');
                 });

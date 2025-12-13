@@ -1,5 +1,21 @@
 // campaign.js — robust campaign loop with 20s per-call timeout, per-call logs, AMD handling & transfer
-// Dependencies: window.softphone (admin SignalWireSIP instance), getCookie for CSRF
+// ✅ PATCH 2: Dependencies: window.adminSoftphone (ISOLATED admin SignalWireSIP instance), getCookie for CSRF
+
+// Helper function for CSRF token
+function getCookie(name) {
+  let cookieValue = null;
+  if (document.cookie && document.cookie !== '') {
+    const cookies = document.cookie.split(';');
+    for (let i = 0; i < cookies.length; i++) {
+      const cookie = cookies[i].trim();
+      if (cookie.substring(0, name.length + 1) === (name + '=')) {
+        cookieValue = decodeURIComponent(cookie.substring(name.length + 1));
+        break;
+      }
+    }
+  }
+  return cookieValue;
+}
 
 class CampaignRunner {
   constructor(contacts = [], agentToUse = null) {
@@ -10,31 +26,21 @@ class CampaignRunner {
     this.logs = []; // per-call logs
     this.defaultTimeout = 20000; // 20 seconds
     this.amdEnabled = true; // try provider AMD if available
+    console.log('[CAMPAIGN] Campaign runner created');
   }
 
   async start() {
-    // Retry logic if softphone is not immediately ready (e.g., page load race)
-    if (!window.softphone || !window.softphone.ua) {
-      console.warn('Admin softphone not ready immediately - checking again...');
-      for (let i = 0; i < 5; i++) {
-        await new Promise(r => setTimeout(r, 500));
-        if (window.softphone && window.softphone.ua && window.softphone.ua.isRegistered()) break;
-      }
+    // 🚀 HARD PATCH 4: Campaign Safety - ADMIN ONLY
+    const sip = window.adminSoftphone;
 
-      if (!window.softphone || !window.softphone.ua) {
-        console.error('Admin softphone still not ready. Please ensure you are connected/registered.');
-        alert('Admin softphone not connected! Please connect first.');
-        return;
-      }
-    }
-
-    // Final check for registration
-    if (!window.softphone.ua.isRegistered()) {
-      console.warn('UA ready but not registered');
-      alert('Softphone is not registered with the provider. Please check connection status.');
+    if (!sip || !sip.ua || !sip.ua.isRegistered()) {
+      console.error('[CAMPAIGN] Admin SIP not ready');
+      alert('❌ Admin SIP not connected or not registered.\n\nPlease connect SignalWire first.');
       return;
     }
 
+    console.log('[CAMPAIGN] ✓ Admin SIP verified and registered');
+    console.log('[CAMPAIGN] Starting campaign with', this.queue.length, 'contacts');
     this.running = true;
     this._next();
   }
@@ -131,89 +137,131 @@ class CampaignRunner {
       }
     };
 
-    // Use unified engine logic
-    if (window.softphone) {
-      window.softphone.makeCallForCampaign(num, eventHandlers)
-        .then(session => {
-          callItem.session = session;
-
-          // Provider AMD
-          if (this.amdEnabled) {
-            session.on('machine', (ev) => {
-              this._log(callItem, 'AMD detected: machine/voicemail');
-              callItem.status = 'voicemail';
-              try { session.terminate(); } catch (e) { }
-            });
-          }
-          // Fallback SDP analysis for voicemail
-          session.on('sdp', (ev) => {
-            const sdp = ev.sdp || '';
-            if (/answering-machine|voicemail|auto-attendant/i.test(sdp)) {
-              this._log(callItem, 'AMD (SDP) detected');
-              callItem.status = 'voicemail';
-              setTimeout(() => { try { session.terminate(); } catch (e) { } }, 1000);
-            }
-          });
-
-          // When accepted by a HUMAN — transfer to agent
-          session.on('accepted', () => {
-            if (this.agent) {
-              this._log(callItem, 'Human detected (accepted) — transferring to agent ' + this.agent);
-              this._transferToAgent(callItem, this.agent);
-            } else {
-              this._log(callItem, 'No agent configured, staying on admin line');
-            }
-          });
-
-          // 20s timeout: if call not accepted within 20s -> terminate and move on
-          callItem._timeoutTimer = setTimeout(() => {
-            if (!callItem.connectedAt && callItem.status !== 'accepted' && callItem.status !== 'connected') {
-              this._log(callItem, 'Timeout (20s) — hanging up');
-              callItem.status = 'timedout';
-              try { session.terminate(); } catch (e) { }
-            }
-          }, this.defaultTimeout);
-
-          // Add basic logging
-          this._log(callItem, 'initiated ' + num);
-
-        })
-        .catch(err => {
-          this._log(callItem, `Mic error or dial fail: ${err}`);
-          // manually fail
-          eventHandlers['failed']({ cause: 'Mic/System Error' });
-        });
+    // ✅ PATCH 2: Use window.adminSoftphone
+    const sip = window.adminSoftphone;
+    if (!sip || !sip.ua) {
+      console.error('[CAMPAIGN] Admin SIP not ready');
+      this._log(callItem, 'ERROR: Admin SIP not ready');
+      return;
     }
+
+    sip.makeCallForCampaign(num, eventHandlers)
+      .then(session => {
+        callItem.session = session;
+
+        // Provider AMD
+        if (this.amdEnabled) {
+          session.on('machine', (ev) => {
+            this._log(callItem, 'AMD detected: machine/voicemail');
+            callItem.status = 'voicemail';
+            try { session.terminate(); } catch (e) { }
+          });
+        }
+        // Fallback SDP analysis for voicemail
+        session.on('sdp', (ev) => {
+          const sdp = ev.sdp || '';
+          if (/answering-machine|voicemail|auto-attendant/i.test(sdp)) {
+            this._log(callItem, 'AMD (SDP) detected');
+            callItem.status = 'voicemail';
+            setTimeout(() => { try { session.terminate(); } catch (e) { } }, 1000);
+          }
+        });
+
+        // When accepted by a HUMAN — transfer to agent
+        session.on('accepted', () => {
+          if (this.agent) {
+            this._log(callItem, 'Human detected (accepted) — transferring to agent ' + this.agent);
+            this._transferToAgent(callItem, this.agent);
+          } else {
+            this._log(callItem, 'No agent configured, staying on admin line');
+          }
+        });
+
+        // 20s timeout: if call not accepted within 20s -> terminate and move on
+        callItem._timeoutTimer = setTimeout(() => {
+          if (!callItem.connectedAt && callItem.status !== 'accepted' && callItem.status !== 'connected') {
+            this._log(callItem, 'Timeout (20s) — hanging up');
+            callItem.status = 'timedout';
+            try { session.terminate(); } catch (e) { }
+          }
+        }, this.defaultTimeout);
+
+        // Add basic logging
+        this._log(callItem, 'initiated ' + num);
+
+      })
+      .catch(err => {
+        this._log(callItem, `Mic error or dial fail: ${err}`);
+        // manually fail
+        eventHandlers['failed']({ cause: 'Mic/System Error' });
+      });
   }
 
-
+  // ✅ Methods below are INSIDE the class (removed premature closing brace)
   _transferToAgent(callItem, agent) {
-    // Use JsSIP REFER if server side not required: session.refer('sip:agent@domain')
+    // ✅ PATCH 4: Use adminSoftphone and RELEASE OWNERSHIP after REFER
     try {
-      const domain = document.getElementById('swSipAddress')?.value?.split('@')[1] || window.softphone.defaultDomain;
+      const sip = window.adminSoftphone;
+      const domain = document.getElementById('swSipAddress')?.value?.split('@')[1] || sip.defaultDomain;
       const target = `sip:${agent}@${domain}`;
 
+      callItem._transferred = true;
+      callItem.status = 'transferred';
+
+      console.log(`[CAMPAIGN] REFER sent to ${target}`);
+      this._log(callItem, `Transfer requested → backend`);
+
       if (callItem.session && typeof callItem.session.refer === 'function') {
-        callItem.status = 'transferring';
         callItem.session.refer(target);
-        this._log(callItem, `refered to ${target}`);
-        // after refer we free admin to call next contact
-        setTimeout(() => this._proceedAfterTransfer(callItem), 50);
+        this._log(callItem, `REFER sent to ${target}`);
+
+        // ✅ PATCH 4: RELEASE ADMIN OWNERSHIP
+        this._detachAdmin(callItem);
       } else {
-        // fallback: POST to your server to bridge both legs
-        this._log(callItem, 'JsSIP.refer not supported — call backend /api/transfer/');
-        fetch('/api/transfer/', {
+        // Fallback: POST to backend
+        this._log(callItem, 'JsSIP.refer not supported — calling backend /api/request-transfer/');
+        fetch('/api/request-transfer/', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json', 'X-CSRFToken': getCookie('csrftoken') },
           body: JSON.stringify({ agent, call_id: callItem.session?.id || null, from: callItem.number })
-        }).then(r => r.json()).then(j => this._log(callItem, 'transfer request sent: ' + JSON.stringify(j))).catch(e => this._log(callItem, 'transfer error ' + e.message));
-        setTimeout(() => this._proceedAfterTransfer(callItem), 50);
+        }).then(r => r.json())
+          .then(j => this._log(callItem, 'Backend transfer: ' + JSON.stringify(j)))
+          .catch(e => this._log(callItem, 'transfer error ' + e.message));
+
+        this._detachAdmin(callItem);
       }
     } catch (e) {
-      console.error('transferToAgent error', e);
+      console.error('[CAMPAIGN] transferToAgent error', e);
       this._log(callItem, 'transfer error ' + e.message);
       this._finalizeCall(callItem);
     }
+  }
+
+  // ✅ PATCH 4: ADMIN RELEASE OWNERSHIP AFTER REFER
+  _detachAdmin(callItem) {
+    const s = callItem.session;
+    console.warn('[ADMIN] Releasing call ownership after transfer');
+    this._log(callItem, 'Admin released ownership');
+
+    // Stop admin audio
+    if (window.adminSoftphone.remoteAudio) {
+      window.adminSoftphone.remoteAudio.srcObject = null;
+    }
+
+    // Remove all listeners from this session
+    try {
+      if (s && s.removeAllListeners) {
+        s.removeAllListeners();
+      }
+    } catch (e) {
+      console.warn('[ADMIN] Could not remove listeners', e);
+    }
+
+    // Mark session as detached
+    if (s) s._detached = true;
+
+    // Admin moves to next call immediately
+    setTimeout(() => this._proceedAfterTransfer(callItem), 100);
   }
 
   _proceedAfterTransfer(callItem) {
@@ -245,7 +293,7 @@ class CampaignRunner {
       statusEl.textContent = 'Ready';
       statusEl.className = 'fw-bold text-center fs-5';
     }
-    if (window.softphone) window.softphone.updateStatus('Ready');
+    if (window.adminSoftphone) window.adminSoftphone.updateStatus('Ready');
   }
 
   _updateUIStatus(text, colorClass = 'text-info') {
@@ -308,23 +356,11 @@ document.addEventListener('DOMContentLoaded', function () {
   if (campaignBtn) {
     campaignBtn.addEventListener('click', () => {
       const modalEl = document.getElementById('campaignModal');
-      if (typeof bootstrap !== 'undefined' && bootstrap.Modal) {
-        const modal = new bootstrap.Modal(modalEl);
-        modal.show();
+      if (modalEl && typeof bootstrap !== 'undefined' && bootstrap.Modal) {
+        console.log('[CAMPAIGN] Opening modal via getOrCreateInstance');
+        bootstrap.Modal.getOrCreateInstance(modalEl).show();
       } else {
-        console.warn('Bootstrap Modal not available');
-        // Fallback: manually show if needed, or just warn
-        modalEl.classList.add('show');
-        modalEl.style.display = 'block';
-        modalEl.setAttribute('aria-modal', 'true');
-        modalEl.setAttribute('role', 'dialog');
-
-        // Close button fallback
-        const closeBtns = modalEl.querySelectorAll('[data-bs-dismiss="modal"]');
-        closeBtns.forEach(btn => btn.onclick = () => {
-          modalEl.classList.remove('show');
-          modalEl.style.display = 'none';
-        });
+        console.warn('[CAMPAIGN] Bootstrap Modal not available or modal element not found');
       }
     });
   }
