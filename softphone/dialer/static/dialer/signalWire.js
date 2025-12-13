@@ -2,43 +2,21 @@
 // - Don't merge with app.js, standalone file
 // - Requires JsSIP library to be included in HTML
 
+
+window.agentState = {
+  busy: false,
+  transferQueue: []
+};
+
+// ✅ PATCH 4: Agent BUSY protection
+window.AGENT_BUSY = false;
+
 window.getActiveSession = function () {
-  return window.softphone?.session || null;
+  return window.agentSoftphone?.session || window.adminSoftphone?.session || window.softphone?.session || null;
 };
 
-window.hardResetCall = function () {
-  console.warn("🔥 HARD RESET CALL triggered");
-
-  try {
-    // 1) Stop audio tracks
-    if (window.softphone?.remoteAudio?.srcObject) {
-      window.softphone.remoteAudio.srcObject.getTracks().forEach(t => t.stop());
-      window.softphone.remoteAudio.srcObject = null;
-    }
-
-    // 2) Close AudioContexts created by campaign.js
-    if (window._audioContexts) {
-      window._audioContexts.forEach(ctx => { try { ctx.close(); } catch (e) { } });
-      window._audioContexts = [];
-    }
-
-    // 3) Destroy JsSIP session fully
-    let s = window.softphone?.session;
-    if (s) {
-      try { s.terminate(); } catch (e) { }
-      try { s.hangup(); } catch (e) { }
-      try { s.disconnect(); } catch (e) { }
-      try { s.end(); } catch (e) { }
-      try { s.dispose && s.dispose(); } catch (e) { }
-    }
-
-    // 4) Null the session reference
-    if (window.softphone) window.softphone.session = null;
-
-  } catch (e) {
-    console.error("HARD RESET ERROR:", e);
-  }
-};
+// HARD RESET removed - use cleanupAfterCall() for safe cleanup
+// Only use hard reset on browser refresh or fatal errors, not during normal call flow
 
 class SignalWireSIP {
   constructor() {
@@ -49,9 +27,9 @@ class SignalWireSIP {
     this.logs = [];
     this.providerName = 'SignalWire';
 
-    // Ensure this instance is globally accessible
-    window.softphone = this;
-    console.log('[SignalWire] Assigned to window.softphone');
+    // DO NOT auto-assign to window.softphone here
+    // Let agent-init.js or app.js handle singleton creation
+    console.log('[SignalWire] Instance created');
 
     this.remoteAudio = null;
     this.audioIndicator = null;
@@ -90,8 +68,7 @@ class SignalWireSIP {
       this.log('swRegLog', '✓ Audio player ready', 'success');
     }
 
-    // Create audio indicator
-    this.createAudioIndicator();
+    // Reading bindUI logic to debug missing form fields
   }
 
   createAudioIndicator() {
@@ -200,7 +177,8 @@ box - shadow: 0 4px 6px rgba(0, 0, 0, 0.3);
     document.getElementById('providerTitle').textContent = 'SignalWire Setup';
   }
 
-  async connect() {
+  connect() {
+    // Get credentials from form
     const username = document.getElementById('swUsername').value.trim();
     const password = document.getElementById('swPassword').value.trim();
     const sipAddress = document.getElementById('swSipAddress').value.trim();
@@ -281,38 +259,28 @@ box - shadow: 0 4px 6px rgba(0, 0, 0, 0.3);
       });
 
       this.ua.on('newRTCSession', e => {
-        // Always accept new session for campaign mode
-        if (this.session && this.session !== e.session) {
-          setTimeout(() => window.hardResetCall(), 9000);
-        }
+        const sess = e.session;
+        const from = sess.remote_identity.uri.user;
+        this.session = sess;
 
-        this.session = e.session;
-        this.log('swRegLog', `${this.session.direction === 'incoming' ? 'Incoming' : 'Outgoing'} call`, 'info');
+        // Enhanced logging for agent debugging
+        console.log(`[AGENT] ${sess.direction === 'incoming' ? 'Incoming INVITE' : 'Outgoing call'} from:`, from);
+        this.log('swRegLog', `${sess.direction === 'incoming' ? 'Incoming' : 'Outgoing'} call`, 'info');
 
-        // ensure per-session start time is tracked
         this.session._startTime = Date.now();
         this.setupSessionEvents(this.session);
 
-        if (this.session.direction === 'incoming') {
-          // Auto-answer logic from previous patch preserved/merged
-          if (document.getElementById('adminStatus')?.textContent?.includes('Active') ||
-            document.getElementById('adminConnectedAlert')?.classList.contains('d-block') ||
-            !document.getElementById('adminConnectedAlert')?.classList.contains('d-none')) {
+        if (sess.direction === 'incoming') {
+          console.log('[AGENT] Incoming transferred call');
 
-            this.log('swRegLog', 'Auto-answering incoming transfer...', 'info');
-            navigator.mediaDevices.getUserMedia({ audio: true })
-              .then(localStream => {
-                this.session.answer({
-                  mediaConstraints: { audio: true, video: false },
-                  mediaStream: localStream
-                });
-              }).catch(err => {
-                console.warn('Auto-answer failed - mic denied or error', err);
-                this.handleIncomingCall(this.session);
-              });
-          } else {
-            this.handleIncomingCall(this.session);
+          if (window.agentState.busy) {
+            console.log('[AGENT] Busy -> Queueing call');
+            window.agentState.transferQueue.push(sess);
+            return;
           }
+
+          autoAnswerTransferredCall(sess);
+          return;
         }
       });
 
@@ -709,6 +677,8 @@ box - shadow: 0 4px 6px rgba(0, 0, 0, 0.3);
 
     sess.on('confirmed', () => {
       // Call fully established
+      // ✅ PATCH 4: Set agent busy
+      window.AGENT_BUSY = true;
     });
 
     sess.on('failed', (e) => {
@@ -723,11 +693,39 @@ box - shadow: 0 4px 6px rgba(0, 0, 0, 0.3);
       const ended = Date.now();
       const duration = started ? Math.round((ended - started) / 1000) : 0;
       this.log('swRegLog', `Call ended — duration ${duration}s`, 'info');
-      // push to call log
-      this.addCallLog('Ended', duration);
+
+      // Determine status BEFORE cleanup
+      const isIncoming = (sess.direction === 'incoming');
+
+      // AGENT SPECIFIC CLEANUP (Queue Logic)
+      if (isIncoming) {
+        console.log("[AGENT] Call ended");
+        window.agentState.busy = false;
+        window.AGENT_BUSY = false;
+
+        if (this.remoteAudio && this.remoteAudio.srcObject) {
+          this.remoteAudio.srcObject.getTracks().forEach(t => t.stop());
+          this.remoteAudio.srcObject = null;
+        }
+
+        if (window.agentState.transferQueue.length > 0) {
+          const next = window.agentState.transferQueue.shift();
+          console.log("[AGENT] Picking up next call from queue");
+          autoAnswerTransferredCall(next);
+        }
+      }
+
       // clean session reference
       try { sess = null; } catch (e) { }
-      this.endCall('Ended');
+
+      // Ensure endCall has correct start time for duration calc (if not set by makeCall)
+      if (!this.callStart && started) {
+        this.callStart = started;
+      }
+
+      // PATCH 7: Correct log status for Agents
+      const status = isIncoming ? 'Transferred' : 'Ended';
+      this.endCall(status);
     });
 
     // Support refer event (when you want to transfer)
@@ -741,13 +739,9 @@ box - shadow: 0 4px 6px rgba(0, 0, 0, 0.3);
       this.log('swRegLog', 'Ending call...', 'info');
       try { this.session.terminate(); } catch (e) { }
     }
-
-    // HARD RESET state
-    setTimeout(() => window.hardResetCall(), 9000);
-
+    // Safe cleanup
+    this.cleanupAfterCall();
   }
-
-
 
   endCall(status = 'Ended') {
     const duration = this.callStart ? Math.round((Date.now() - this.callStart) / 1000) : 0;
@@ -759,9 +753,16 @@ box - shadow: 0 4px 6px rgba(0, 0, 0, 0.3);
     // Hide audio indicator
     if (this.audioIndicator) this.audioIndicator.style.display = 'none';
 
-    // HARD RESET for next call
-    setTimeout(() => window.hardResetCall(), 9000);
+    // Safe cleanup
+    this.cleanupAfterCall();
+  }
 
+  cleanupAfterCall() {
+    if (this.remoteAudio && this.remoteAudio.srcObject) {
+      this.remoteAudio.srcObject.getTracks().forEach(t => t.stop());
+      this.remoteAudio.srcObject = null;
+    }
+    this.session = null;
   }
 
 
@@ -883,6 +884,49 @@ box - shadow: 0 4px 6px rgba(0, 0, 0, 0.3);
 }
 
 // Initialize and export
-// Initialize and export
 window.SignalWireSIP = SignalWireSIP;
-window.softphone = new SignalWireSIP();
+// Removed: window.softphone = new SignalWireSIP(); - Handled by agent-init.js for Agents or inline for Admin
+
+
+// Helper for Agent Auto-Answer - STATE-SAFE VERSION
+// Helper for Agent Auto-Answer (PATCH 3 & 5)
+// Helper for Agent Auto-Answer (PATCH 5)
+function autoAnswerTransferredCall(sess) {
+  if (sess._autoAnswered) return;
+  sess._autoAnswered = true;
+
+  // ✅ PATCH 5: Prevent answering if state is invalid (Terminated/Communicating)
+  if (sess.isEnded() || sess.isEstablished()) {
+    console.warn("Skipping auto-answer: session already ended/established");
+    return;
+  }
+
+  navigator.mediaDevices.getUserMedia({ audio: true })
+    .then(stream => {
+      sess.answer({
+        mediaConstraints: { audio: true, video: false },
+        mediaStream: stream
+      });
+
+      sess.connection.ontrack = e => {
+        const audio = document.getElementById('remoteAudio');
+        audio.srcObject = e.streams[0];
+        audio.play();
+      };
+
+      // 🔔 Beep
+      setTimeout(() => {
+        document.getElementById('transferBeep')?.play();
+      }, 300);
+
+      // UI
+      document.getElementById('dialNumber').value =
+        sess.remote_identity.uri.user;
+      document.getElementById('callStatus').innerText = 'Connected';
+      window.agentState.busy = true;
+      window.AGENT_BUSY = true;
+    })
+    .catch(e => {
+      console.error("Auto answer failed", e);
+    });
+}

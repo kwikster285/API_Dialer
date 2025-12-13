@@ -165,32 +165,8 @@
 
   </div>
 
-  <!-- Incoming Call Modal -->
-  <div class="modal fade" id="incomingCallModal" tabindex="-1" aria-hidden="true" data-bs-backdrop="static"
-    data-bs-keyboard="false">
-    <div class="modal-dialog modal-dialog-centered">
-      <div class="modal-content text-center shadow-lg border-0">
-        <div class="modal-body p-4">
-          <div class="mb-3">
-            <div class="spinner-grow text-success" role="status" style="width: 3rem; height: 3rem;">
-              <span class="visually-hidden">Ringing...</span>
-            </div>
-          </div>
-          <h4 class="modal-title mb-2">Incoming Call</h4>
-          <p class="text-muted fs-5" id="incomingCallerId">Unknown</p>
-          <div class="d-flex justify-content-center gap-3 mt-4">
-            <button type="button" class="btn btn-danger btn-lg rounded-circle p-3" id="rejectCallBtn" title="Decline">
-              <i class="fas fa-phone-slash fa-lg"></i>
-            </button>
-            <button type="button" class="btn btn-success btn-lg rounded-circle p-3 w-auto px-4" id="acceptCallBtn"
-              title="Accept">
-              <i class="fas fa-phone fa-lg"></i> Accept
-            </button>
-          </div>
-        </div>
-      </div>
-    </div>
-  </div>
+  <!-- Attributes required for Agent Auto-Answer -->
+  <audio id="transferBeep" src="{% static 'dialer/beep.mp3' %}"></audio>
 
   <!-- Audio -->
   <audio id="remoteAudio" autoplay playsinline></audio>
@@ -202,23 +178,20 @@
   <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
   <script src="{% static 'dialer/lib/jssip.min.js' %}"></script>
   <script src="{% static 'dialer/signalWire.js' %}"></script>
-  <script src="{% static 'dialer/app.js' %}"></script>
+
   <script src="{% static 'dialer/agent-init.js' %}"></script>
 
   <script>
-    // ======= AGENT: Use real SignalWire softphone (same as admin) =======
+    // ======= AGENT: Use real SignalWire softphone (check agent-init.js) =======
     document.addEventListener('DOMContentLoaded', function () {
       console.log('=== AGENT DASHBOARD INITIALIZATION START ===');
 
-      // 1) Instantiate real SignalWire SIP softphone (same class used by admin)
+      // 1) Ensure class is loaded
       if (!window.SignalWireSIP) {
         console.error('SignalWireSIP class not loaded - check that signalWire.js is included.');
         return;
       }
-
-      // Create instance and expose on window (so admin logic same)
-      window.softphone = new SignalWireSIP();
-      console.log('Agent softphone instance created:', window.softphone);
+      // Instance is created in agent-init.js
 
       // Helper: enable/disable UI
       function enableSoftphoneUI() {
@@ -298,9 +271,9 @@
               if (s) s.value = agentSipDomain || s.value;
 
               // call the same engine's connect function
-              if (window.softphone && typeof window.softphone.connect === 'function') {
+              if (window.agentSoftphone && typeof window.agentSoftphone.connect === 'function') {
                 console.log('Agent auto-connecting to SIP...');
-                window.softphone.connect();
+                window.agentSoftphone.connect();
               } else {
                 console.error('softphone.connect not available');
               }
@@ -322,8 +295,8 @@
             const waitingAlert = document.getElementById('adminDisconnectedAlert');
             if (waitingAlert) waitingAlert.classList.remove('d-none');
 
-            if (window.softphone && typeof window.softphone.disconnect === 'function') {
-              window.softphone.disconnect();
+            if (window.agentSoftphone && typeof window.agentSoftphone.disconnect === 'function') {
+              window.agentSoftphone.disconnect();
             }
           }
 
@@ -333,7 +306,7 @@
             console.log('Incoming transfer for agent. call_id:', data.call_id, 'from:', data.from);
             // We rely on JsSIP UA to emit newRTCSession -> SignalWireSIP handles it and will show incoming
             // If you want to auto-answer (be careful), implement here:
-            // if (window.softphone && window.softphone.session && window.softphone.session.direction === 'incoming') { window.softphone.session.answer(...); }
+            // if (window.agentSoftphone && window.agentSoftphone.session && window.agentSoftphone.session.direction === 'incoming') { window.agentSoftphone.session.answer(...); }
           }
         } catch (err) {
           console.error('Error parsing WS message:', err);
@@ -358,7 +331,7 @@
         callBtn.addEventListener('click', () => {
           const number = (dialNumber && dialNumber.value) ? dialNumber.value.trim() : null;
           if (!number) { alert('Enter destination number'); return; }
-          if (!window.softphone || typeof window.softphone.makeCall !== 'function') {
+          if (!window.agentSoftphone || typeof window.agentSoftphone.makeCall !== 'function') {
             alert('Softphone not ready');
             return;
           }
@@ -366,14 +339,14 @@
           // SignalWireSIP's makeCall() reads the DOM dialNumber by default.
           // But call it to initiate the VoIP call.
           console.log('Agent attempting to call:', number);
-          window.softphone.makeCall();
+          window.agentSoftphone.makeCall();
         });
       }
 
       if (hangupBtn) {
         hangupBtn.addEventListener('click', () => {
-          if (window.softphone && typeof window.softphone.hangUp === 'function') {
-            window.softphone.hangUp();
+          if (window.agentSoftphone && typeof window.agentSoftphone.hangUp === 'function') {
+            window.agentSoftphone.hangUp();
           }
         });
       }

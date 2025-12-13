@@ -26,27 +26,35 @@ class Softphone {
 
   bindEvents() {
     document.querySelectorAll('.provider-card').forEach(card => {
-      card.addEventListener('click', () => this.selectProvider(card.dataset.provider));
-    });
+      card.addEventListener('click', () => {
+        const provider = card.dataset.provider;
 
-    // Safety checks for elements that might not exist on all pages (e.g. Agent Dashboard)
-    const connectBtn = document.getElementById('connectBtn');
-    if (connectBtn) connectBtn.addEventListener('click', () => this.connect());
-
-    const callBtn = document.getElementById('callBtn');
-    if (callBtn) {
-      callBtn.addEventListener('click', function (e) {
-        e.preventDefault();
-        if (window.softphone && typeof window.softphone.makeCall === 'function') {
-          window.softphone.makeCall();
+        // SignalWire uses its own screen and class
+        if (provider === 'signalwire') {
+          if (window.adminSoftphone && typeof window.adminSoftphone.showConfigForm === 'function') {
+            window.adminSoftphone.showConfigForm();
+          } else {
+            // Fallback: create instance if not exists
+            if (!window.adminSoftphone) {
+              window.adminSoftphone = new SignalWireSIP();
+            }
+            window.adminSoftphone.showConfigForm();
+          }
         } else {
-          console.warn('softphone not ready');
+          this.selectProvider(provider);
         }
       });
-    }
-
-    const hangupBtn = document.getElementById('hangupBtn');
-    if (hangupBtn) hangupBtn.addEventListener('click', () => this.hangUp());
+    });
+    document.getElementById('connectBtn').addEventListener('click', () => this.connect());
+    document.getElementById('callBtn').addEventListener('click', function (e) {
+      e.preventDefault();
+      if (window.adminSoftphone && typeof window.adminSoftphone.makeCall === 'function') {
+        window.adminSoftphone.makeCall();
+      } else {
+        console.warn('softphone not ready');
+      }
+    });
+    document.getElementById('hangupBtn').addEventListener('click', () => this.hangUp());
     document.getElementById('switchProvider').addEventListener('click', () => this.switchProvider());
     document.getElementById('exportCsv').addEventListener('click', () => this.exportCSV());
     document.querySelectorAll('.clear-button')

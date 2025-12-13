@@ -690,10 +690,9 @@
   <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
   <script src="{% static 'dialer/lib/jssip.min.js' %}"></script>
   <script src="{% static 'dialer/lib/twilio.min.js' %}"></script>
-  <script src="{% static 'dialer/app.js' %}"></script>
-  <!-- <script src="{% static 'dialer/signalwire_softphone.js' %}"></script> -->
+  <!-- Load SignalWire BEFORE app.js so SignalWireSIP class is available -->
   <script src="{% static 'dialer/signalWire.js' %}"></script>
-  <!-- <script src="{% static 'dialer/signalwire_softphone.js' %}"></script> -->
+  <script src="{% static 'dialer/app.js' %}"></script>
   <script src="{% static 'dialer/campaign.js' %}"></script>
 
 

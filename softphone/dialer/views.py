@@ -1,3 +1,5 @@
+import json
+import logging
 from django.shortcuts import render, redirect, get_object_or_404
 from django.contrib.auth import authenticate, login, logout
 from django.contrib.auth.decorators import login_required, user_passes_test
@@ -5,9 +7,14 @@ from django.contrib import messages
 from django.http import JsonResponse
 from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_POST
+from django.conf import settings
+from django.urls import reverse
 from .models import AgentProfile
 from asgiref.sync import async_to_sync
 from channels.layers import get_channel_layer
+from signalwire.rest import Client as SignalWireClient # Requires pip install signalwire
+
+logger = logging.getLogger(__name__)
 
 def login_view(request):
     if request.method == 'POST':
@@ -161,6 +168,151 @@ def admin_disconnected(request):
         }
     )
     return JsonResponse({"status": "success"})
+
+# ✅ PATCH 2: SERVER-SIDE TRANSFER API (Keep this if needed for legacy or manual transfer)
+@csrf_exempt
+@require_POST
+def transfer_call(request):
+    """
+    Server-side call transfer using SignalWire bridge
+    """
+    try:
+        data = json.loads(request.body)
+        call_sid = data.get("call_sid")
+        agent = data.get("agent")  # sip:john@domain
+        
+        if not call_sid or not agent:
+            return JsonResponse({"status": "error", "message": "Missing call_sid or agent"}, status=400)
+        
+        response = {
+            "instructions": [
+                {
+                    "connect": {
+                        "endpoint": [{"type": "sip", "uri": agent}]
+                    }
+                }
+            ]
+        }
+        return JsonResponse(response)
+        
+    except Exception as e:
+        return JsonResponse({"status": "error", "message": str(e)}, status=500)
+
+# ✅ PATCH 5: EXECUTE SERVER-SIDE CAMPAIGN CALL
+@csrf_exempt
+@require_POST
+def execute_campaign_call(request):
+    """
+    Initiates a call from Server -> Customer.
+    When Customer answers, it connects to the Agent via LaML.
+    """
+    try:
+        data = json.loads(request.body)
+        number = data.get('number')
+        agent = data.get('agent') # username e.g. 'john'
+        
+        if not number:
+             return JsonResponse({'status': 'error', 'message': 'No number provided'}, status=400)
+
+        # Get credentials from settings
+        project_id = getattr(settings, 'SIGNALWIRE_PROJECT_ID', None)
+        api_token = getattr(settings, 'SIGNALWIRE_API_TOKEN', None)
+        space_url = getattr(settings, 'SIGNALWIRE_SPACE_URL', None)
+        from_number = getattr(settings, 'SIGNALWIRE_FROM_NUMBER', '+1234567890') # Fallback or must be set
+        
+        if not project_id or not api_token or not space_url:
+             return JsonResponse({'status': 'error', 'message': 'SignalWire credentials missing on server'}, status=500)
+             
+        client = SignalWireClient(project_id, api_token, signalwire_space_url=space_url)
+        
+        # Construct the URL that SignalWire will fetch when customer answers
+        # We need absolute URL
+        # domain = request.build_absolute_uri('/')[:-1] 
+        # But for localhost/ngrok, we need the public URL. 
+        # If running locally without tunnel, SignalWire can't hit localhost. 
+        # Assuming user has configured SITE_URL or we use request.build_absolute_uri
+        
+        connect_url = request.build_absolute_uri(reverse('connect_agent_laml'))
+        if agent:
+             connect_url += f"?agent={agent}"
+             
+        print(f"[CAMPAIGN] Creating call to {number} from {from_number}. LaML URL: {connect_url}")
+
+        call = client.calls.create(
+            to=number,
+            from_=from_number,
+            url=connect_url
+        )
+        
+        return JsonResponse({'status': 'success', 'call_sid': call.sid})
+
+    except Exception as e:
+        print(f"[CAMPAIGN] Error executing call: {e}")
+        return JsonResponse({'status': 'error', 'message': str(e)}, status=500)
+
+@csrf_exempt
+def connect_agent_laml(request):
+    """
+    LaML endpoint returns XML to bridge to Agent SIP
+    """
+    agent = request.GET.get("agent")
+    
+    # If agent not provided, maybe default or queue?
+    # For now assume agent param is passed or strict mapping
+    
+    if not agent:
+         # Just play a message if no agent
+         response = {
+             "instructions": [{"play": {"url": "https://sinergyds.blob.core.windows.net/signalwire/prompts/error.mp3"}}]
+         }
+         return JsonResponse(response)
+
+    # Construct SIP URI
+    # We need the domain.
+    # We can get it from settings or use the one from request if we trust it?
+    # Better to look up AgentProfile if 'agent' is just username
+    
+    sip_uri = agent # Default assumption: full URI or we construct
+    if '@' not in agent:
+         # It's a username, find profile or construct
+         # Try finding agent
+         try:
+             # Case insensitive search
+             # But 'agent' might be just the name 'john' passed from JS
+             # We need the SIP domain. 
+             # Let's assume standard domain from settings or DB
+             # For simplicity, if passed from JS as 'john', we need domain.
+             # JS variable `this.agent` was just username usually.
+             
+             # Let's try to query DB
+             # AgentProfile.objects.filter(user__username=agent).first()
+             pass
+         except:
+             pass
+             
+         # Fallback: construct using SIGNALWIRE_SPACE_URL if possible
+         # e.g. sip:john@kwikster285.sip.signalwire.com
+         
+         sw_space = getattr(settings, 'SIGNALWIRE_SPACE_URL', 'example.sip.signalwire.com')
+         # remove protocol
+         sw_domain = sw_space.replace('https://', '').replace('/', '')
+         sip_uri = f"sip:{agent}@{sw_domain}"
+
+    print(f"[LaML] Connecting customer to agent: {sip_uri}")
+
+    response = {
+        "instructions": [
+            {
+                "connect": {
+                    "endpoint": [
+                        { "type": "sip", "uri": sip_uri }
+                    ]
+                }
+            }
+        ]
+    }
+
+    return JsonResponse(response)
 
 def home(request):
     if not request.user.is_authenticated:

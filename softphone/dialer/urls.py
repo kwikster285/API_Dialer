@@ -24,5 +24,8 @@ urlpatterns = [
     # API endpoints for admin connection
     path("api/admin/connected/", views.admin_connected, name="admin_connected"),
     path("api/admin/disconnected/", views.admin_disconnected, name="admin_disconnected"),
+    path('api/transfer-call/', views.transfer_call, name='transfer_call'),
+    path('api/execute-campaign-call/', views.execute_campaign_call, name='execute_campaign_call'),
+    path('laml/connect-agent/', views.connect_agent_laml, name='connect_agent_laml'),
     path("api/transfer/", api_transfer, name="api_transfer"),
-]   
+]
