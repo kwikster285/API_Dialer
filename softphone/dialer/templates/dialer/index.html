@@ -718,14 +718,13 @@
   <!-- ✅ PATCH 1: GLOBAL WEBPHONE MANAGER -->
   <script>
     /**
-     * 🧩 SOFTPHONE FACTORY (AUTO CONNECT BOTH)
-     * One form → Two SIP connections (admin + agent)
-     * Admin = outgoing + campaign
-     * Agent = incoming only
+     * 🧩 SOFTPHONE FACTORY (ADMIN ONLY)
+     * ✅ FIX 1: Admin page creates ONLY admin instance
+     * Agent instances are created independently on agent_dashboard.html
      */
     window.SoftphoneFactory = {
       admin: null,
-      agent: null,
+      // ❌ REMOVED: agent property (no longer needed on admin page)
 
       async connectBothFromForm() {
         const params = {
@@ -739,9 +738,9 @@
           return;
         }
 
-        console.log('[FACTORY] Connecting admin + agent...');
+        console.log('[FACTORY] Connecting ADMIN ONLY (agent connects on agent page)');
 
-        // Create and connect ADMIN instance
+        // ✅ FIX 1: Create and connect ADMIN instance ONLY
         if (!this.admin) {
           this.admin = new SignalWireSIP('admin');
           this.admin.init(); // Initialize UI bindings
@@ -750,16 +749,10 @@
         }
         await this.admin.connect(params);
 
-        // Create and connect AGENT instance
-        if (!this.agent) {
-          this.agent = new SignalWireSIP('agent');
-          // Agent doesn't need full UI init
-          this.agent.setupAudio();
-          window.agentSoftphone = this.agent;
-        }
-        await this.agent.connect(params);
+        // ❌ REMOVED: Agent instance creation (causes double UA binding)
+        // Agent connects independently on agent_dashboard.html
 
-        console.log('[FACTORY] Admin + Agent connected');
+        console.log('[FACTORY] ✓ Admin connected (agent isolated)');
 
         // Show dialer screen and enable buttons
         this.admin.showScreen('dialerScreen');

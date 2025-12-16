@@ -170,8 +170,11 @@ class CampaignRunner {
         // When accepted by a HUMAN — transfer to agent
         session.on('accepted', () => {
           if (this.agent) {
-            this._log(callItem, 'Human detected (accepted) — transferring to agent ' + this.agent);
+            this._log(callItem, 'Human detected — transferring');
             this._transferToAgent(callItem, this.agent);
+
+            // 🔥 STOP ALL ADMIN LIFECYCLE HERE
+            return;
           } else {
             this._log(callItem, 'No agent configured, staying on admin line');
           }
@@ -197,29 +200,28 @@ class CampaignRunner {
       });
   }
 
-  // ✅ Methods below are INSIDE the class (removed premature closing brace)
+  // ✅ PATCH 1 — ADMIN CLEAN TRANSFER (NO HARD RESET)
   _transferToAgent(callItem, agent) {
-    // ✅ PATCH 4: Use adminSoftphone and RELEASE OWNERSHIP after REFER
     try {
       const sip = window.adminSoftphone;
-      const domain = document.getElementById('swSipAddress')?.value?.split('@')[1] || sip.defaultDomain;
+      const domain = sip.defaultDomain || document.getElementById('swSipAddress')?.value?.split('@')[1];
       const target = `sip:${agent}@${domain}`;
+
+      console.log('[ADMIN] REFER →', target);
+      this._log(callItem, `REFER → ${target}`);
 
       callItem._transferred = true;
       callItem.status = 'transferred';
 
-      console.log(`[CAMPAIGN] REFER sent to ${target}`);
-      this._log(callItem, `Transfer requested → backend`);
-
       if (callItem.session && typeof callItem.session.refer === 'function') {
         callItem.session.refer(target);
-        this._log(callItem, `REFER sent to ${target}`);
+        console.log('[ADMIN] REFER sent successfully');
 
-        // ✅ PATCH 4: RELEASE ADMIN OWNERSHIP
-        this._detachAdmin(callItem);
+        // ✅ CRITICAL: Clean release, NO terminate
+        this._releaseAdmin(callItem);
       } else {
         // Fallback: POST to backend
-        this._log(callItem, 'JsSIP.refer not supported — calling backend /api/request-transfer/');
+        this._log(callItem, 'JsSIP.refer not supported — using backend API');
         fetch('/api/request-transfer/', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json', 'X-CSRFToken': getCookie('csrftoken') },
@@ -228,7 +230,7 @@ class CampaignRunner {
           .then(j => this._log(callItem, 'Backend transfer: ' + JSON.stringify(j)))
           .catch(e => this._log(callItem, 'transfer error ' + e.message));
 
-        this._detachAdmin(callItem);
+        this._releaseAdmin(callItem);
       }
     } catch (e) {
       console.error('[CAMPAIGN] transferToAgent error', e);
@@ -237,50 +239,49 @@ class CampaignRunner {
     }
   }
 
-  // ✅ PATCH 4: ADMIN RELEASE OWNERSHIP AFTER REFER
-  _detachAdmin(callItem) {
+  // ✅ PATCH 1 — CLEAN ADMIN RELEASE (NO TERMINATE, NO HARD RESET)
+  _releaseAdmin(callItem) {
     const s = callItem.session;
-    console.warn('[ADMIN] Releasing call ownership after transfer');
-    this._log(callItem, 'Admin released ownership');
 
-    // Stop admin audio
-    if (window.adminSoftphone.remoteAudio) {
+    console.log('[ADMIN] Releasing ownership (NO terminate, NO reset)');
+
+    // 🔥 BLOCK HARD RESET FOREVER FOR THIS SESSION
+    s._transferred = true;
+
+    // Stop admin audio only
+    if (window.adminSoftphone?.remoteAudio?.srcObject) {
+      window.adminSoftphone.remoteAudio.srcObject.getTracks().forEach(t => t.stop());
       window.adminSoftphone.remoteAudio.srcObject = null;
     }
 
-    // Remove all listeners from this session
-    try {
-      if (s && s.removeAllListeners) {
-        s.removeAllListeners();
-      }
-    } catch (e) {
-      console.warn('[ADMIN] Could not remove listeners', e);
-    }
+    // REMOVE ALL LISTENERS
+    try { s.removeAllListeners(); } catch { }
 
-    // Mark session as detached
-    if (s) s._detached = true;
+    // ❌ DO NOT call hardResetCall here
+    // ❌ DO NOT terminate
+    // ❌ DO NOT disconnect
 
-    // Admin moves to next call immediately
-    setTimeout(() => this._proceedAfterTransfer(callItem), 100);
+    setTimeout(() => this._next(), 200);
   }
 
-  _proceedAfterTransfer(callItem) {
-    // admin can dial next contact immediately after refer
-    this._finalizeCall(callItem, true);
-  }
-
-  _finalizeCall(callItem, movedOn = false) {
-    // finalize single-call log
+  // Finalize a single call and advance campaign queue
+  _finalizeCall(callItem) {
+    // Ensure we have proper end info
     callItem.endedAt = callItem.endedAt || Date.now();
     callItem.durationSec = Math.round((callItem.endedAt - (callItem.connectedAt || callItem.startedAt)) / 1000);
+
+    // Persist in logs + table
     this.logs.push(callItem);
     this._renderLogRow(callItem);
 
-    // cleanup
-    if (callItem._timeoutTimer) clearTimeout(callItem._timeoutTimer);
-    // proceed next (unless campaign stopped)
+    // Clear any running timeout
+    if (callItem._timeoutTimer) {
+      clearTimeout(callItem._timeoutTimer);
+      callItem._timeoutTimer = null;
+    }
+
+    // Move to next number if campaign still running
     if (this.running) {
-      // small delay to avoid race
       setTimeout(() => this._next(), 250);
     }
   }

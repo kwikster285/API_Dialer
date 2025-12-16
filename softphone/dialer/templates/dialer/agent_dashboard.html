@@ -18,7 +18,7 @@
   <link href="{% static 'dialer/styles.css' %}" rel="stylesheet">
 </head>
 
-<body class="bg-light">
+<body class="bg-light" data-agent-username="{{ request.user.username }}">
   <div class="container py-4">
 
     <!-- Header with Logout -->
@@ -189,9 +189,7 @@
 
   <!-- ✅ PATCH 5: Beep audio for transferred calls -->
   <audio id="transferBeep" preload="auto">
-    <source
-      src="data:audio/wav;base64,UklGRnoGAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQoGAACBhYqFbF1fdJivrJBhNjVgodDbq2EcBj+a2/LDciUFLIHO8tiJNwgZaLvt559NEAxQp+PwtmMcBjiR1/LMeSwFJHfH8N2QQAoUXrTp66hVFApGn+DyvmwhBTGH0fPRgDMICGS56+qhURALTqPi8bllHAU2jdXzzn0pBS1+zPLaizsKFF+16+mnVBEKRp7h8r5sIAUxh9Hz0YAzCAhkuevqoVEQC06j4vG5ZRwFNo3V885+KAUtfsvy2os7ChRftevpp1QRCkae4fK+bCAFMYfR89GAMwgIZLnr6qFREAtOo+LxuWUcBTaN1fPOfisFLH3M8tqMOgkUXrPr6adUEQlGnt/yv2wgBTCH0PLSgjEIB2S46+qjUQ8LTqPi8rllHAU1jdT0z34pBSt9y/HajDsJFF607Oiol1QRCkSe3vK8bCAEMIjQ8tOGMQgHY7nr66VUDwxPpeLxuWcdBTSO1PTNfiwGLX/L8d2NPAkVYrXs6KibUxEKRZ/e87tuHwYxidDx1IUxCAdjuuvqp1UQDBB/pOLyu2UcBTWN0/PPey0FLH7M8t6NPAoWYjXs6KmZUxEKRp/e8rtzIAUxh9Dy0oYxCAdluerrpVQPCkyi4fG4ahoFMoza88x/LQUtfszy3ow7ChVhtevpn1cRAkeb3fK8Yx4FMYvP8deLOQgIZbr0r6pvExEOTKPi8bZlGwYzjdT0zX0sBSyAy/HdizwJFWG16uiom1QSCkWe3/K6bB8GMYnR8tGAMggHZLvr6qNTEQpPo+Hwu2UcBjSM1fTNey4GM37M8dqLPAkVYbXr6KebVBEJRZ7f8rpsHwYxidHy0YEyCAdkuuvrpFQRCk6j4vC6ZRsGM43V9M17LgYyfcvx3IgzCBVituvooJhVEghYn97xuW4fBS+I0fLThjIIB2W66+qnVQ8LT6Ph8LpoHAU1jdXzzn4pBSx/zPDaiz0IFF+26+iom1QQCUWe3/K8bCEFMIbR8NKBMwoIY7ns7KNVDwxPo+HwuGcbBjOP1fTOey4FLIHLatqLOwgUYbbr6KaaUxEKRZ7g8r1tIAYvh9Ly0X8zCAdluezrp1UPCk6j4fC5ahoFM47V9M1+LQUsf"
-      , "https://cdn.jsdelivr.net/gh/mckaywrigley/beeps@master/beep-single.mp3" type="audio/mpeg">
+    <source src="{% static 'dialer/beep.mp3' %}" type="audio/mpeg">
   </audio>
 
   <!-- Incoming Call Modal -->
@@ -229,23 +227,28 @@
 
   <!-- Scripts -->
   <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
-  <script src="{% static 'dialer/lib/jssip.min.js' %}"></script>
-  <script src="{% static 'dialer/signalWire.js' %}"></script>
-  <script src="{% static 'dialer/app.js' %}"></script>
-  <script src="{% static 'dialer/agent-init.js' %}"></script>
+  <script src="{% static 'dialer/lib/jssip.min.js' %}?v=20251215"></script>
+  <!-- 🔥 AGENT-ONLY FILE (incoming-only, NO outgoing/campaign) -->
+  <script src="{% static 'dialer/signalWire.agent.js' %}?v=20251215"></script>
+  <!-- ❌ REMOVED: signalWire.js (that's for admin) -->
+  <!-- ❌ REMOVED: app.js (admin only) -->
+  <script src="{% static 'dialer/agent-init.js' %}?v=20251215"></script>
 
   <script>
-    // ======= AGENT: Use SoftphoneFactory for proper initialization =======
+    // 🔥 VERSION CHECK: If you see this, the NEW code is loaded
+    console.log('🔥 AGENT DASHBOARD v20251215-SPLIT - SEPARATE FILE FOR AGENT');
+    console.log('✅ Using signalWire.agent.js (INCOMING ONLY)');
+    console.log('✅ NO signalWire.js (that has admin logic)');
+    console.log('✅ Single UA binding guaranteed');
+
+    // ======= AGENT: NO duplicate instance creation =======
     document.addEventListener('DOMContentLoaded', function () {
       console.log('=== AGENT DASHBOARD INITIALIZATION START ===');
 
-      // 1) Create agent instance directly (no factory needed on agent side)
-      if (!window.agentSoftphone) {
-        console.log('[AGENT] Creating agent softphone instance');
-        window.agentSoftphone = new SignalWireSIP('agent');
-        window.agentSoftphone.setupAudio();
-        console.log('[AGENT] Agent softphone initialized');
-      }
+      // ✅ PATCH 2: Agent instance created in agent-init.js ONLY
+      // ❌ REMOVED: Duplicate creation here (causes double UA binding)
+      console.log('[AGENT] ✓ Agent instance managed by agent-init.js');
+      console.log('[AGENT] ✓ Waiting for admin connection...');
 
       // Helper: enable/disable UI
       function enableSoftphoneUI() {
@@ -371,129 +374,12 @@
         console.error('Agent WS error', err);
       };
 
-      // ✅ PATCH 5: AGENT AUTO-ANSWER WITH MODAL + BEEP
-      // Hook into agentSoftphone UA to auto-answer incoming transferred calls
-      setTimeout(() => {
-        if (window.agentSoftphone && window.agentSoftphone.ua) {
-          console.log('[AGENT] Setting up auto-answer for transferred calls');
+      // ✅ PATCH 2 & 4 — NO DOUBLE BINDING, NO window.softphone COLLISION
+      // Agent auto-answer is now centralized in SignalWireSIP._handleAgentIncoming()
+      // NO need to bind UA.on('newRTCSession') here - it's already in signalWire.js
 
-          // Override newRTCSession handler for auto-answer
-          window.agentSoftphone.ua.on('newRTCSession', (e) => {
-            const sess = e.session;
-
-            // Only auto-answer INCOMING calls (transfers from admin)
-            if (sess.direction !== 'incoming') {
-              console.log('[AGENT] Outgoing call, not auto-answering');
-              return;
-            }
-
-            console.log('[AGENT] Incoming transferred call detected');
-            const customerNumber = sess.remote_identity.uri.user || 'Unknown';
-
-            // Show transfer modal with customer number
-            showTransferModal(customerNumber);
-
-            // Auto-answer the call
-            navigator.mediaDevices.getUserMedia({ audio: true, video: false })
-              .then(localStream => {
-                console.log('[AGENT] Auto-answering transferred call');
-
-                sess.answer({
-                  mediaConstraints: { audio: true, video: false },
-                  mediaStream: localStream
-                });
-
-                // Play beep after a short delay to ensure audio is connected
-                setTimeout(() => {
-                  const beep = document.getElementById('transferBeep');
-                  if (beep) {
-                    beep.play().catch(e => console.warn('[AGENT] Beep play failed', e));
-                    console.log('[AGENT] Beep played');
-                  }
-                }, 500);
-
-                // Bind hangup handler
-                bindAgentSessionEvents(sess, customerNumber);
-              })
-              .catch(err => {
-                console.error('[AGENT] Auto-answer failed - mic error:', err);
-                alert('Microphone access denied. Cannot answer transferred call.');
-                sess.terminate();
-                hideTransferModal();
-              });
-          });
-        }
-      }, 1000);
-
-      // Show transfer modal
-      function showTransferModal(number) {
-        const modal = document.getElementById('transferModal');
-        const numberEl = document.getElementById('transferNumber');
-        if (numberEl) numberEl.textContent = number;
-        if (modal) {
-          modal.classList.add('show');
-          modal.style.display = 'block';
-          modal.setAttribute('aria-modal', 'true');
-          modal.removeAttribute('aria-hidden');
-        }
-        console.log('[AGENT] Transfer modal shown for:', number);
-      }
-
-      // Hide transfer modal
-      function hideTransferModal() {
-        const modal = document.getElementById('transferModal');
-        if (modal) {
-          modal.classList.remove('show');
-          modal.style.display = 'none';
-          modal.setAttribute('aria-hidden', 'true');
-          modal.removeAttribute('aria-modal');
-        }
-        console.log('[AGENT] Transfer modal hidden');
-      }
-
-      // Bind session events for transferred call
-      function bindAgentSessionEvents(sess, customerNumber) {
-        console.log('[AGENT] Binding session events');
-
-        // Handle session end
-        sess.on('ended', () => {
-          console.log('[AGENT] Call ended');
-          hideTransferModal();
-
-          // ✅ PATCH 6: Notify backend that agent is free
-          fetch('/api/agent-free/', {
-            method: 'POST',
-            headers: {
-              'Content-Type': 'application/json',
-              'X-CSRFToken': getCookie('csrftoken')
-            },
-            body: JSON.stringify({
-              agent: '{{ request.user.username }}'
-            })
-          }).then(r => r.json())
-            .then(data => console.log('[AGENT] Backend notified: agent free', data))
-            .catch(e => console.error('[AGENT] Failed to notify backend', e));
-        });
-
-        sess.on('failed', () => {
-          console.log('[AGENT] Call failed');
-          hideTransferModal();
-        });
-
-        // Agent hangup button
-        const hangupBtn = document.getElementById('agentHangup');
-        if (hangupBtn) {
-          hangupBtn.onclick = () => {
-            console.log('[AGENT] Hangup button clicked');
-            try {
-              sess.terminate();
-            } catch (e) {
-              console.error('[AGENT] Hangup error', e);
-            }
-            hideTransferModal();
-          };
-        }
-      }
+      console.log('[AGENT] ✓ Agent UA will auto-answer via SignalWireSIP._handleAgentIncoming()');
+      console.log('[AGENT] ✓ No double-binding, no window.softphone collision');
 
       // Helper function for CSRF token
       function getCookie(name) {
@@ -520,7 +406,8 @@
         callBtn.addEventListener('click', () => {
           const number = (dialNumber && dialNumber.value) ? dialNumber.value.trim() : null;
           if (!number) { alert('Enter destination number'); return; }
-          if (!window.softphone || typeof window.softphone.makeCall !== 'function') {
+          // ✅ FIX: Use window.agentSoftphone ONLY
+          if (!window.agentSoftphone || typeof window.agentSoftphone.makeCall !== 'function') {
             alert('Softphone not ready');
             return;
           }
@@ -528,14 +415,15 @@
           // SignalWireSIP's makeCall() reads the DOM dialNumber by default.
           // But call it to initiate the VoIP call.
           console.log('Agent attempting to call:', number);
-          window.softphone.makeCall();
+          window.agentSoftphone.makeCall();
         });
       }
 
       if (hangupBtn) {
         hangupBtn.addEventListener('click', () => {
-          if (window.softphone && typeof window.softphone.hangUp === 'function') {
-            window.softphone.hangUp();
+          // ✅ FIX: Use window.agentSoftphone ONLY
+          if (window.agentSoftphone && typeof window.agentSoftphone.hangUp === 'function') {
+            window.agentSoftphone.hangUp();
           }
         });
       }

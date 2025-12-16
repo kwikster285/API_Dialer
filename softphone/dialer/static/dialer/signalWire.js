@@ -3,17 +3,25 @@
 // - Requires JsSIP library to be included in HTML
 
 window.getActiveSession = function () {
-  return window.softphone?.session || null;
+  return window.adminSoftphone?.session || window.agentSoftphone?.session || null;
 };
 
 window.hardResetCall = function () {
-  console.warn("🔥 HARD RESET CALL triggered");
+  const s = window.adminSoftphone?.session;
+
+  // 🔥 ABSOLUTE BLOCK
+  if (s?._transferred) {
+    console.warn('🚫 HARD RESET BLOCKED — session transferred to agent');
+    return;
+  }
+
+  console.warn("🔥 HARD RESET CALL triggered (ADMIN ONLY)");
 
   try {
     // 1) Stop audio tracks
-    if (window.softphone?.remoteAudio?.srcObject) {
-      window.softphone.remoteAudio.srcObject.getTracks().forEach(t => t.stop());
-      window.softphone.remoteAudio.srcObject = null;
+    if (window.adminSoftphone?.remoteAudio?.srcObject) {
+      window.adminSoftphone.remoteAudio.srcObject.getTracks().forEach(t => t.stop());
+      window.adminSoftphone.remoteAudio.srcObject = null;
     }
 
     // 2) Close AudioContexts created by campaign.js
@@ -22,8 +30,7 @@ window.hardResetCall = function () {
       window._audioContexts = [];
     }
 
-    // 3) Destroy JsSIP session fully
-    let s = window.softphone?.session;
+    // 3) Destroy JsSIP session fully (admin only)
     if (s) {
       try { s.terminate(); } catch (e) { }
       try { s.hangup(); } catch (e) { }
@@ -33,7 +40,7 @@ window.hardResetCall = function () {
     }
 
     // 4) Null the session reference
-    if (window.softphone) window.softphone.session = null;
+    if (window.adminSoftphone) window.adminSoftphone.session = null;
 
   } catch (e) {
     console.error("HARD RESET ERROR:", e);
@@ -256,7 +263,7 @@ box - shadow: 0 4px 6px rgba(0, 0, 0, 0.3);
       ice_servers: [
         { urls: ['stun:stun.l.google.com:19302'] },
         { urls: ['stun:stun1.l.google.com:19302'] },
-        { urls: ['stun:stun.signalwire.com:3478'] }
+        { urls: 'stun:stun.signalwire.com:3478' }
         // Note: If you have TURN credentials from SignalWire, add
         //  Or if a firewall/NAT requires TURN, uncomment below and add your TURN server details:
         // { 
@@ -287,18 +294,27 @@ box - shadow: 0 4px 6px rgba(0, 0, 0, 0.3);
         const cp = document.getElementById('currentProvider');
         if (cp) cp.textContent = 'SignalWire';
 
-        // 🔑 BIND BASED ON ROLE
+        // ✅ PATCH 2: NO window.softphone (collision removed)
         console.log(`[SignalWire] Registered as ${this.role}`);
 
         if (this.role === 'admin') {
           window.adminSoftphone = this;
-          window.softphone = this;
-          console.log('[BIND] adminSoftphone bound on registration');
+          console.log('[BIND] ✓ window.adminSoftphone bound');
         }
 
         if (this.role === 'agent') {
           window.agentSoftphone = this;
-          console.log('[BIND] agentSoftphone bound on registration');
+          console.log('[BIND] ✓ window.agentSoftphone bound');
+          console.log('[AGENT] ✓ Waiting for incoming REFER INVITE...');
+
+          // ✅ PATCH 4: Debug assertion - MUST be 1
+          const handlerCount = this.ua._events?.newRTCSession?.length || 0;
+          console.log(`[AGENT] 🔍 newRTCSession handlers: ${handlerCount}`);
+          if (handlerCount !== 1) {
+            console.error(`❌ CRITICAL: Expected 1 handler, got ${handlerCount}! REFER will fail!`);
+          } else {
+            console.log('[AGENT] ✅ Single handler confirmed - REFER will work');
+          }
         }
 
         // ❌ REMOVED: this.showScreen('dialerScreen');
@@ -316,37 +332,25 @@ box - shadow: 0 4px 6px rgba(0, 0, 0, 0.3);
       });
 
       this.ua.on('newRTCSession', e => {
-        // Always accept new session for campaign mode
-        if (this.session && this.session !== e.session) {
-          setTimeout(() => window.hardResetCall(), 9000);
-        }
+        const session = e.session;
 
-        this.session = e.session;
-        this.log('swRegLog', `${this.session.direction === 'incoming' ? 'Incoming' : 'Outgoing'} call`, 'info');
+        // 🔥 PATCH 3: REMOVED ILLEGAL HARD RESET HERE
+
+        this.session = session;
+        this.log('swRegLog', `${session.direction === 'incoming' ? 'Incoming' : 'Outgoing'} call`, 'info');
 
         // ensure per-session start time is tracked
-        this.session._startTime = Date.now();
-        this.setupSessionEvents(this.session);
+        session._startTime = Date.now();
+        this.setupSessionEvents(session);
 
-        if (this.session.direction === 'incoming') {
-          // Auto-answer logic from previous patch preserved/merged
-          if (document.getElementById('adminStatus')?.textContent?.includes('Active') ||
-            document.getElementById('adminConnectedAlert')?.classList.contains('d-block') ||
-            !document.getElementById('adminConnectedAlert')?.classList.contains('d-none')) {
-
-            this.log('swRegLog', 'Auto-answering incoming transfer...', 'info');
-            navigator.mediaDevices.getUserMedia({ audio: true })
-              .then(localStream => {
-                this.session.answer({
-                  mediaConstraints: { audio: true, video: false },
-                  mediaStream: localStream
-                });
-              }).catch(err => {
-                console.warn('Auto-answer failed - mic denied or error', err);
-                this.handleIncomingCall(this.session);
-              });
+        // ✅ PATCH 2-3: Role-specific incoming call handling
+        if (session.direction === 'incoming') {
+          if (this.role === 'agent') {
+            // Agent auto-answer with modal
+            this._handleAgentIncoming(session);
           } else {
-            this.handleIncomingCall(this.session);
+            // Admin manual answer
+            this.handleIncomingCall(session);
           }
         }
       });
@@ -426,6 +430,158 @@ box - shadow: 0 4px 6px rgba(0, 0, 0, 0.3);
         this.updateStatus('Ready');
       }
     }, 100);
+  }
+
+  // ✅ PATCH 3 — AGENT AUTO-ANSWER + MODAL (CENTRALIZED)
+  _handleAgentIncoming(session) {
+    const number = session.remote_identity.uri.user || 'Unknown';
+
+    // ✅ PATCH 6: HARD LOGGING (PROOF OF REFER RECEPTION)
+    console.log('🎯 [AGENT] Incoming transferred call CAUGHT!');
+    console.log('[AGENT] Customer number:', number);
+    console.log('[AGENT] Session ID:', session.id);
+    this.log('swRegLog', `[AGENT] Transfer from ${number}`, 'success');
+
+    // Show modal with customer number
+    const modal = document.getElementById('transferModal');
+    const numberEl = document.getElementById('transferNumber');
+
+    if (numberEl) numberEl.textContent = number;
+
+    if (modal) {
+      // Use Bootstrap modal if available
+      if (typeof bootstrap !== 'undefined' && bootstrap.Modal) {
+        const modalInstance = bootstrap.Modal.getOrCreateInstance(modal);
+        modalInstance.show();
+      } else {
+        // Fallback manual show
+        modal.classList.add('show');
+        modal.style.display = 'block';
+        modal.setAttribute('aria-modal', 'true');
+        modal.removeAttribute('aria-hidden');
+      }
+    }
+
+    // Auto-answer with microphone
+    navigator.mediaDevices.getUserMedia({ audio: true, video: false })
+      .then(localStream => {
+        console.log('[AGENT] Auto-answering transferred call');
+
+        session.answer({
+          mediaConstraints: { audio: true, video: false },
+          mediaStream: localStream
+        });
+
+        // Play beep after short delay
+        setTimeout(() => {
+          const beep = document.getElementById('transferBeep');
+          if (beep) {
+            beep.play().catch(e => console.warn('[AGENT] Beep play failed', e));
+            console.log('[AGENT] Beep played');
+          }
+        }, 500);
+
+        // Bind session events
+        this._bindAgentSession(session, modal);
+      })
+      .catch(err => {
+        console.error('[AGENT] Mic error', err);
+        this.log('swRegLog', '✗ Microphone access denied', 'error');
+        alert('Microphone access denied. Cannot answer transferred call.');
+        session.terminate();
+        this._hideAgentModal(modal);
+      });
+  }
+
+  // ✅ PATCH 3 — AGENT SESSION EVENTS
+  _bindAgentSession(session, modal) {
+    console.log('[AGENT] Binding session events');
+
+    session.on('accepted', () => {
+      console.log('[AGENT] Call accepted');
+      this.log('swRegLog', '[AGENT] Call active', 'success');
+    });
+
+    session.on('confirmed', () => {
+      console.log('[AGENT] Call confirmed');
+    });
+
+    session.on('ended', () => {
+      console.log('[AGENT] Call ended');
+      this.log('swRegLog', '[AGENT] Call ended', 'info');
+      this._hideAgentModal(modal);
+
+      // Notify backend agent is free
+      this._notifyAgentFree();
+    });
+
+    session.on('failed', (e) => {
+      console.log('[AGENT] Call failed:', e.cause);
+      this.log('swRegLog', '[AGENT] Call failed', 'error');
+      this._hideAgentModal(modal);
+    });
+
+    // Hangup button
+    const hangupBtn = document.getElementById('agentHangup');
+    if (hangupBtn) {
+      hangupBtn.onclick = () => {
+        console.log('[AGENT] Hangup button clicked');
+        try {
+          session.terminate();
+        } catch (e) {
+          console.error('[AGENT] Hangup error', e);
+        }
+      };
+    }
+  }
+
+  // ✅ PATCH 3 — HIDE AGENT MODAL
+  _hideAgentModal(modal) {
+    if (!modal) return;
+
+    if (typeof bootstrap !== 'undefined' && bootstrap.Modal) {
+      const modalInstance = bootstrap.Modal.getInstance(modal);
+      if (modalInstance) modalInstance.hide();
+    } else {
+      modal.classList.remove('show');
+      modal.style.display = 'none';
+      modal.setAttribute('aria-hidden', 'true');
+      modal.removeAttribute('aria-modal');
+    }
+
+    console.log('[AGENT] Transfer modal hidden');
+  }
+
+  // ✅ PATCH 3 — NOTIFY BACKEND AGENT FREE
+  _notifyAgentFree() {
+    fetch('/api/agent-free/', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-CSRFToken': this._getCookie('csrftoken')
+      },
+      body: JSON.stringify({
+        agent: document.querySelector('[data-agent-username]')?.dataset?.agentUsername || 'unknown'
+      })
+    }).then(r => r.json())
+      .then(data => console.log('[AGENT] Backend notified: agent free', data))
+      .catch(e => console.error('[AGENT] Failed to notify backend', e));
+  }
+
+  // ✅ HELPER — GET CSRF COOKIE
+  _getCookie(name) {
+    let cookieValue = null;
+    if (document.cookie && document.cookie !== '') {
+      const cookies = document.cookie.split(';');
+      for (let i = 0; i < cookies.length; i++) {
+        const cookie = cookies[i].trim();
+        if (cookie.substring(0, name.length + 1) === (name + '=')) {
+          cookieValue = decodeURIComponent(cookie.substring(name.length + 1));
+          break;
+        }
+      }
+    }
+    return cookieValue;
   }
 
   // makeCall() {
@@ -778,7 +934,10 @@ box - shadow: 0 4px 6px rgba(0, 0, 0, 0.3);
     }
 
     // HARD RESET state
-    setTimeout(() => window.hardResetCall(), 9000);
+    // setTimeout(() => window.hardResetCall(), 9000);
+    if (this.role === 'admin' && (!this.session || !this.session._transferred)) {
+      setTimeout(() => window.hardResetCall(), 9000);
+    }
 
   }
 
@@ -795,7 +954,10 @@ box - shadow: 0 4px 6px rgba(0, 0, 0, 0.3);
     if (this.audioIndicator) this.audioIndicator.style.display = 'none';
 
     // HARD RESET for next call
-    setTimeout(() => window.hardResetCall(), 9000);
+    // 
+    if (this.role === 'admin' && (!this.session || !this.session._transferred)) {
+      setTimeout(() => window.hardResetCall(), 9000);
+    }
 
   }
 
