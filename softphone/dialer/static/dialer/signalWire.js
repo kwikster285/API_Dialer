@@ -245,6 +245,12 @@ box - shadow: 0 4px 6px rgba(0, 0, 0, 0.3);
 
     this.log('swRegLog', `Connecting ${this.role} to SignalWire...`, 'info');
 
+    // 🔥 PATCH: Block duplicate registration attempts after a stable UA exists
+    if (this.ua && typeof this.ua.isRegistered === 'function' && this.ua.isRegistered()) {
+      console.warn(`[${this.role}] UA already registered – skipping reconnect`);
+      return;
+    }
+
     if (this.ua) {
       this.ua.stop();
       this.ua = null;
@@ -330,30 +336,51 @@ box - shadow: 0 4px 6px rgba(0, 0, 0, 0.3);
         this.log('swRegLog', `✗ ${this.role} registration failed: ${e.cause || 'Check credentials'}`, 'error');
         this.updateConnBadge('Failed', 'bg-danger');
       });
-
       this.ua.on('newRTCSession', e => {
         const session = e.session;
-
-        // 🔥 PATCH 3: REMOVED ILLEGAL HARD RESET HERE
-
         this.session = session;
-        this.log('swRegLog', `${session.direction === 'incoming' ? 'Incoming' : 'Outgoing'} call`, 'info');
 
-        // ensure per-session start time is tracked
-        session._startTime = Date.now();
-        this.setupSessionEvents(session);
+        const isIncoming = session.direction === 'incoming';
 
-        // ✅ PATCH 2-3: Role-specific incoming call handling
-        if (session.direction === 'incoming') {
-          if (this.role === 'agent') {
-            // Agent auto-answer with modal
-            this._handleAgentIncoming(session);
-          } else {
-            // Admin manual answer
-            this.handleIncomingCall(session);
-          }
+        console.log('[SIP] newRTCSession', {
+          role: this.role,
+          incoming: isIncoming
+        });
+
+        if (this.role === 'agent' && isIncoming) {
+          console.log('🎯🎯🎯 AGENT RECEIVED INCOMING CALL 🎯🎯🎯');
+          this._handleAgentIncoming(session);
+          return;
+        }
+
+        if (this.role === 'admin' && isIncoming) {
+          this.handleIncomingCall(session);
         }
       });
+      
+      // this.ua.on('newRTCSession', e => {
+      //   const session = e.session;
+
+      //   // 🔥 PATCH 3: REMOVED ILLEGAL HARD RESET HERE
+
+      //   this.session = session;
+      //   this.log('swRegLog', `${session.direction === 'incoming' ? 'Incoming' : 'Outgoing'} call`, 'info');
+
+      //   // ensure per-session start time is tracked
+      //   session._startTime = Date.now();
+      //   this.setupSessionEvents(session);
+
+      //   // ✅ PATCH 2-3: Role-specific incoming call handling
+      //   if (session.direction === 'incoming') {
+      //     if (this.role === 'agent') {
+      //       // Agent auto-answer with modal
+      //       this._handleAgentIncoming(session);
+      //     } else {
+      //       // Admin manual answer
+      //       this.handleIncomingCall(session);
+      //     }
+      //   }
+      // });
 
       this.ua.start();
     } catch (err) {
@@ -361,6 +388,45 @@ box - shadow: 0 4px 6px rgba(0, 0, 0, 0.3);
     }
   }
 
+  _handleAgentRefer(session) {
+    const number = session.remote_identity.uri.user || 'Unknown';
+    const modal = document.getElementById('transferModal');
+
+    if (!modal) {
+      console.error('❌ transferModal NOT FOUND IN DOM');
+      return;
+    }
+
+    console.log('[AGENT] Incoming transferred call from', number);
+
+    // 🔥 SHOW MODAL
+    const numberEl = document.getElementById('transferNumber');
+    if (numberEl) numberEl.textContent = number;
+    bootstrap.Modal.getOrCreateInstance(modal).show();
+  
+    navigator.mediaDevices.getUserMedia({ audio: true })
+      .then(stream => {
+        session.answer({
+          mediaStream: stream,
+          mediaConstraints: { audio: true, video: false }
+        });
+      });
+  
+    session.on('peerconnection', e => {
+      e.peerconnection.ontrack = ev => {
+        this.remoteAudio.srcObject = ev.streams[0];
+        this.remoteAudio.muted = false;
+        this.remoteAudio.play().catch(() => {
+          document.body.onclick = () => this.remoteAudio.play();
+        });
+      };
+    });
+  
+    session.on('ended', () => {
+      bootstrap.Modal.getInstance(modal)?.hide();
+    });
+  }
+  
   handleDisconnection() {
     if (this.reconnectAttempts < this.maxReconnectAttempts) {
       this.reconnectAttempts++;

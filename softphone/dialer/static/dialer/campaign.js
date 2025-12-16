@@ -168,10 +168,12 @@ class CampaignRunner {
         });
 
         // When accepted by a HUMAN — transfer to agent
-        session.on('accepted', () => {
+        session.on('confirmed', () => {
           if (this.agent) {
-            this._log(callItem, 'Human detected — transferring');
+            this._log(callItem, 'Human confirmed — transferring');
             this._transferToAgent(callItem, this.agent);
+
+
 
             // 🔥 STOP ALL ADMIN LIFECYCLE HERE
             return;
@@ -200,69 +202,104 @@ class CampaignRunner {
       });
   }
 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+  // ++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
   // ✅ PATCH 1 — ADMIN CLEAN TRANSFER (NO HARD RESET)
+  // _transferToAgent(callItem, agent) {
+  //   try {
+  //     const sip = window.adminSoftphone;
+  //     const domain = sip.defaultDomain || document.getElementById('swSipAddress')?.value?.split('@')[1];
+  //     // const target = `sip:${agent}@${domain}`; // Logic moved to backend
+
+  //     // callItem.status = 'transferred'; // ❌ REMOVED: Don't lie to UI
+
+  //     const payload = {
+  //       agent,
+  //       from: callItem.number,
+  //       admin_call_id: callItem.session?.id || null,
+  //       sip_domain: domain  // ✅ Pass domain to backend
+  //     };
+
+  //     this._log(callItem, 'Requesting backend transfer...');
+
+  //     fetch('/api/request-transfer/', {
+  //       method: 'POST',
+  //       headers: {
+  //         'Content-Type': 'application/json',
+  //         'X-CSRFToken': getCookie('csrftoken')
+  //       },
+  //       body: JSON.stringify(payload)
+  //     })
+  //       .then(async r => {
+  //         if (!r.ok) {
+  //           throw new Error(`Backend error ${r.status}`);
+  //         }
+  //         return r.json();
+  //       })
+  //       .then(data => {
+  //         this._log(callItem, 'Backend transfer started');
+  //         callItem.status = 'transferring';
+  //       })
+  //       .catch(err => {
+  //         this._log(callItem, 'TRANSFER FAILED: ' + err.message);
+  //         callItem.status = 'failed';
+  //         // IMPORTANT: hang up admin leg if backend fails
+  //         try { callItem.session.terminate(); } catch { }
+  //       });
+
+
+
+
+  // ++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+  // ✅ PATCH 3: SIP REFER TRANSFER (CORRECT WAY)
   _transferToAgent(callItem, agent) {
+    const sip = window.adminSoftphone;
+    if (!sip || !sip.session) {
+      this._log(callItem, 'ERROR: No active session to transfer');
+      return;
+    }
+
+    const domain = sip.defaultDomain || 'kwikster987.signalwire.com';
+    const target = `sip:${agent}@${domain}`;
+
+    this._log(callItem, `📨 Sending SIP REFER to: ${target}`);
+
     try {
-      const sip = window.adminSoftphone;
-      const domain = sip.defaultDomain || document.getElementById('swSipAddress')?.value?.split('@')[1];
-      const target = `sip:${agent}@${domain}`;
-
-      console.log('[ADMIN] REFER →', target);
-      this._log(callItem, `REFER → ${target}`);
-
-      callItem._transferred = true;
       callItem.status = 'transferred';
+      callItem._transferred = true; // Block hard reset logic if any
+      sip.session.refer(target);
+      this._log(callItem, 'SIP REFER sent successfully');
 
-      if (callItem.session && typeof callItem.session.refer === 'function') {
-        callItem.session.refer(target);
-        console.log('[ADMIN] REFER sent successfully');
-
-        // ✅ CRITICAL: Clean release, NO terminate
-        this._releaseAdmin(callItem);
-      } else {
-        // Fallback: POST to backend
-        this._log(callItem, 'JsSIP.refer not supported — using backend API');
-        fetch('/api/request-transfer/', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json', 'X-CSRFToken': getCookie('csrftoken') },
-          body: JSON.stringify({ agent, call_id: callItem.session?.id || null, from: callItem.number })
-        }).then(r => r.json())
-          .then(j => this._log(callItem, 'Backend transfer: ' + JSON.stringify(j)))
-          .catch(e => this._log(callItem, 'transfer error ' + e.message));
-
-        this._releaseAdmin(callItem);
-      }
+      // We can assume success or wait for event, but for now we consider it handed off
+      // The session will likely end on admin side or be replaced
     } catch (e) {
-      console.error('[CAMPAIGN] transferToAgent error', e);
-      this._log(callItem, 'transfer error ' + e.message);
-      this._finalizeCall(callItem);
+      console.error('[CAMPAIGN] REFER failed', e);
+      this._log(callItem, 'REFER Error: ' + e.message);
     }
   }
 
-  // ✅ PATCH 1 — CLEAN ADMIN RELEASE (NO TERMINATE, NO HARD RESET)
-  _releaseAdmin(callItem) {
-    const s = callItem.session;
+  // ✅ PATCH 4 — Admin leg is ended by backend (no early release from browser)
+  // _releaseAdmin(callItem) {
+  //   this._log(callItem, '[ADMIN] Release skipped — backend controls end of leg');
+  //   console.warn('[ADMIN] Manual release is disabled; waiting for server transfer flow');
+  //   // Intentionally no-op: backend bridges agent + customer and will end admin leg.
+  // }
 
-    console.log('[ADMIN] Releasing ownership (NO terminate, NO reset)');
-
-    // 🔥 BLOCK HARD RESET FOREVER FOR THIS SESSION
-    s._transferred = true;
-
-    // Stop admin audio only
-    if (window.adminSoftphone?.remoteAudio?.srcObject) {
-      window.adminSoftphone.remoteAudio.srcObject.getTracks().forEach(t => t.stop());
-      window.adminSoftphone.remoteAudio.srcObject = null;
-    }
-
-    // REMOVE ALL LISTENERS
-    try { s.removeAllListeners(); } catch { }
-
-    // ❌ DO NOT call hardResetCall here
-    // ❌ DO NOT terminate
-    // ❌ DO NOT disconnect
-
-    setTimeout(() => this._next(), 200);
-  }
 
   // Finalize a single call and advance campaign queue
   _finalizeCall(callItem) {

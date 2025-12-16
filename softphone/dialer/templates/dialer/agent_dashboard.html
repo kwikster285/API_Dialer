@@ -229,7 +229,15 @@
   <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
   <script src="{% static 'dialer/lib/jssip.min.js' %}?v=20251215"></script>
   <!-- 🔥 AGENT-ONLY FILE (incoming-only, NO outgoing/campaign) -->
-  <script src="{% static 'dialer/signalWire.agent.js' %}?v=20251215"></script>
+  <script src="{% static 'dialer/signalWire.js' %}?v=20251215"></script>
+  <script>
+    // Inject agent SIP params for agent-init.js (template-rendered)
+    window.AGENT_SIP_PARAMS = {
+      username: "{{ agent.sip_username }}",
+      password: "{{ agent.sip_password }}",
+      sipAddress: "{{ agent.sip_domain }}"
+    };
+  </script>
   <!-- ❌ REMOVED: signalWire.js (that's for admin) -->
   <!-- ❌ REMOVED: app.js (admin only) -->
   <script src="{% static 'dialer/agent-init.js' %}?v=20251215"></script>
@@ -317,21 +325,6 @@
             const waitingAlert = document.getElementById('adminDisconnectedAlert');
             if (waitingAlert) waitingAlert.classList.add('d-none');
 
-            // Auto-connect agent SIP
-            setTimeout(() => {
-              const params = {
-                username: agentSipUser,
-                password: agentSipPass,
-                sipAddress: agentSipDomain
-              };
-
-              if (window.agentSoftphone && typeof window.agentSoftphone.connect === 'function') {
-                console.log('[AGENT] Auto-connecting to SIP...');
-                window.agentSoftphone.connect(params);
-              } else {
-                console.error('[AGENT] No agentSoftphone instance available');
-              }
-            }, 600);
           }
 
           else if (data.type === 'admin_disconnected') {

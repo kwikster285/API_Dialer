@@ -2,10 +2,14 @@ from django.shortcuts import render, redirect, get_object_or_404
 from django.contrib.auth import authenticate, login, logout
 from django.contrib.auth.decorators import login_required, user_passes_test
 from django.contrib import messages
-from django.http import JsonResponse
+from django.http import JsonResponse, HttpResponse
 from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_POST
 from .models import AgentProfile
+from django.conf import settings
+from django.urls import reverse
+import json
+from signalwire.rest import Client as SignalWireClient
 from asgiref.sync import async_to_sync
 from channels.layers import get_channel_layer
 
@@ -175,3 +179,11 @@ def home(request):
         pass  # Admin user
     
     return render(request, 'dialer/index.html')
+
+@csrf_exempt
+def request_transfer(request):
+    return JsonResponse({'error': 'Deprecated. Use SIP REFER.'}, status=410)
+
+@csrf_exempt
+def bridge_xml(request):
+    return HttpResponse("<Response><Hangup/></Response>", content_type='application/xml')

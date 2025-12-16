@@ -1,22 +1,31 @@
-// 🔥 AGENT-INIT.JS — Use SignalWireAgent (INCOMING ONLY)
-// ✅ NO SignalWireSIP (that's for admin)
-// ✅ ONLY SignalWireAgent (incoming-only receiver)
+document.addEventListener('DOMContentLoaded', () => {
+  console.log('🔥 AGENT INIT v1 — single, stable SIP registration');
 
-document.addEventListener('DOMContentLoaded', function () {
-    console.log('=== AGENT DASHBOARD INITIALIZATION START ===');
+  if (!window.SignalWireSIP) {
+    console.error('❌ SignalWireSIP class not loaded');
+    return;
+  }
 
-    if (!window.SignalWireAgent) {
-        console.error('SignalWireAgent class not loaded; ensure signalWire.agent.js included');
-        return;
-    }
+  // Prevent duplicate instantiation/registration loops
+  if (window.agentSoftphone) {
+    console.warn('Agent softphone already exists – skipping');
+    return;
+  }
 
-    // ✅ Create AGENT-ONLY instance (incoming-only receiver)
-    if (!window.agentSoftphone) {
-        window.agentSoftphone = new SignalWireAgent();
-        window.agentSoftphone.setupAudio();
-        console.log('[AGENT] ✓ Created window.agentSoftphone (INCOMING-ONLY RECEIVER)');
-    }
+  const creds = window.AGENT_SIP_PARAMS || {};
+  if (!creds.username || !creds.password || !creds.sipAddress) {
+    console.error('❌ Missing agent SIP params, cannot connect');
+    return;
+  }
 
-    console.log('[AGENT] ✓ Agent instance ready');
-    console.log('[AGENT] ✓ Single UA binding in signalWire.agent.js');
+  window.agentSoftphone = new SignalWireSIP('agent');
+  window.agentSoftphone.setupAudio();
+
+  window.agentSoftphone.connect({
+    username: creds.username,
+    password: creds.password,
+    sipAddress: creds.sipAddress
+  });
+
+  console.log('[AGENT] SIP CONNECTED ONCE – waiting for REFER');
 });
